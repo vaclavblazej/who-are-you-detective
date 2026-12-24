@@ -13,13 +13,19 @@ npm run serve      # http://localhost:8000
 The build installs TypeScript into `/tmp/disco_questionnaire`, so the source folder stays clean.
 Set `BUILD_DIR` to build somewhere else.
 
+## How it works
+
+Six situations have eight statements each. They describe plain behaviour, and each one is linked to several skills, up or down, so there is no obvious way to max a skill. The link strengths are judgement calls, not measured data.
+
+- Every answer is a fuzzy hint. A small probability model turns all answers into a level and a certainty for each skill.
+- Answers that disagree about a skill lower its certainty. Uncertain skills get pointed questions on the "Loose ends" page (the `?` step). All others stay hidden.
+- Points are limited. The lowest skill in a row sets its attribute, and the four attributes add up to 12. The skills above it share a fixed bonus budget.
+
+"Accuracy" is the average certainty. The model and its settings are in `src/scoring.ts`.
+
 ## Insight
 
-The "Insight" button in the header shows which skill each statement tests, and how each rating changes the result. Knowing the skill can bias the answers, so the button appears only after every situation has been filled in once. To unlock it early, open the page with `?insight`.
-
-## Accuracy
-
-Accuracy estimates how well the ratings pin down each skill. More ratings raise it, and so do ratings that agree with each other. "Next" opens the situation that would raise it the most. The formula is in `src/scoring.ts`.
+The "Insight" button in the header shows which skills each statement is linked to. Knowing that can bias the answers, so the button appears only when all situations are filled and no loose ends are left. To unlock it early, open the page with `?insight`.
 
 ## Takes and links
 
@@ -27,7 +33,7 @@ Accuracy estimates how well the ratings pin down each skill. More ratings raise 
 
 ## Add content
 
-- Questions: `src/questions.ts`. Each situation has 12 statements, rated from 1 to 5. Every two situations in a row cover all 24 skills once. If you change what a statement means, raise `VERSION` (`src/share.ts`), so old ratings, takes and links are dropped. Do the same if you add, remove or reorder situations or skills, because links store ratings by position.
+- Questions: `src/questions.ts`. Situations are in `QUESTIONS`, pointed questions in `FOLLOW_UPS`. Give each statement its links, from -1 to 1. If you change what a statement means, or add, remove or reorder statements, raise `VERSION` (`src/share.ts`). Old ratings, takes and links are then dropped, because they are stored by position.
 - Skill pictures: put `public/img/<skill-id>.webp` (ids are in `src/skills.ts`). Tiles without a picture show a plain colour.
 
 ## Deploy

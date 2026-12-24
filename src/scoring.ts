@@ -1,8 +1,8 @@
 import { ATTRIBUTES, SKILLS, type AttributeId } from "./skills.js";
 import { bestArchetype, type Archetype } from "./archetypes.js";
-import type { Question } from "./questions.js";
+import { FOLLOW_UPS, QUESTIONS, STATEMENTS, type Links, type Statement } from "./questions.js";
 
-export type Answers = Record<string, Record<string, number>>; // question id -> skill id -> rating
+export type Answers = Record<string, number>; // statement id -> rating, from 0
 
 export const SCALE = ["Not me", "A little", "Partly", "Mostly", "Very me"];
 
@@ -11,25 +11,142 @@ export interface Result {
   skills: Record<string, number>;
   main: string; // id of the strongest skill
   archetype: Archetype;
-  averages: Record<string, number>; // rating per skill, from 0 to 4
-  ideal: Record<AttributeId, number>; // attributes before rounding to 12 points
+  levels: Record<string, number>; // estimate per skill: 0 is typical, 1 is clearly high
 }
 
 // Character-creation rules: each attribute 1..6, 12 points in total.
 const ATTR_MIN = 1;
 const ATTR_MAX = 6;
 const ATTR_TOTAL = 12;
-// Attribute points per standard deviation of preference.
-const SENSITIVITY = 4;
+// Points on top of the attributes, shared by all skills: 2 per skill on average.
+const BONUS_TOTAL = 48;
+// Most points per level, so that nearly equal answers are not blown up to fill the budget.
+const MAX_SCALE = 8;
 
 const average = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-// Average rating of each skill, from 0 to 4.
-export function skillAverages(answers: Answers): Record<string, number> {
-  return Object.fromEntries(
-    SKILLS.map((s) => [s.id, average(Object.values(answers).flatMap((a) => (s.id in a ? [a[s.id]] : [])))]),
-  );
+/*
+ * The model. Each skill has a hidden level with a normal prior (mean 0, variance 1). A rating is
+ *   personal baseline + sum of link * level + noise
+ * so every answer is only a hint: it shifts all its linked skills a little, up or down.
+ * Answers that disagree about a skill make that skill less certain.
+ */
+const NOISE = 0.5;
+// Prior for the spread of one person's ratings, worth this many ratings.
+const SPREAD = 1.2;
+const SPREAD_WEIGHT = 6;
+
+const SIZE = SKILLS.length + 1; // the last entry is the personal baseline
+const indexOf = new Map(SKILLS.map((s, i) => [s.id, i]));
+
+function toVector(links: Links): number[] {
+  const v = new Array<number>(SIZE).fill(0);
+  for (const [skill, link] of Object.entries(links)) v[indexOf.get(skill)!] = link;
+  v[SIZE - 1] = 1;
+  return v;
 }
+
+const VECTORS = new Map(STATEMENTS.map((s) => [s.id, toVector(s.links)]));
+
+const dot = (a: number[], b: number[]): number => a.reduce((sum, x, i) => sum + x * b[i], 0);
+const times = (m: number[][], v: number[]): number[] => m.map((row) => dot(row, v));
+
+interface Belief {
+  mean: number[];
+  cov: number[][];
+}
+
+interface Estimate extends Belief {
+  conflict: number[]; // per skill: about 1 when answers agree as well as expected, more when they clash
+}
+
+// Learns from one rating (a Kalman update). Without a value only the certainty changes.
+function observe({ mean, cov }: Belief, v: number[], value?: number): Belief {
+  const g = times(cov, v);
+  const total = dot(g, v) + NOISE;
+  const error = value === undefined ? 0 : value - dot(mean, v);
+  return {
+    mean: mean.map((m, i) => m + (g[i] * error) / total),
+    cov: cov.map((row, i) => row.map((c, j) => c - (g[i] * g[j]) / total)),
+  };
+}
+
+let cached: { key: string; result: Estimate } | undefined;
+
+function estimate(answers: Answers): Estimate {
+  const key = JSON.stringify(answers);
+  if (cached?.key !== key) cached = { key, result: solve(answers) };
+  return cached.result;
+}
+
+function solve(answers: Answers): Estimate {
+  const rated = STATEMENTS.filter((s) => s.id in answers).map((s) => ({ v: VECTORS.get(s.id)!, rating: answers[s.id] }));
+  const middle = (SCALE.length - 1) / 2;
+  const mean = average(rated.map((r) => r.rating));
+  const squares = rated.reduce((sum, r) => sum + (r.rating - mean) ** 2, 0);
+  const spread = Math.sqrt((SPREAD_WEIGHT * SPREAD ** 2 + squares) / (SPREAD_WEIGHT + rated.length));
+
+  let belief: Belief = {
+    mean: new Array<number>(SIZE).fill(0),
+    cov: Array.from({ length: SIZE }, (_, i) => Array.from({ length: SIZE }, (_, j) => (i === j ? 1 : 0))),
+  };
+  for (const { v, rating } of rated) belief = observe(belief, v, (rating - middle) / spread);
+
+  // How badly each rating fits the final picture; about 1 is normal.
+  const misfits = rated.map(({ v, rating }) => {
+    const error = (rating - middle) / spread - dot(belief.mean, v);
+    return (error ** 2 + dot(times(belief.cov, v), v)) / NOISE;
+  });
+  const conflict = SKILLS.map((_, k) => {
+    const weights = rated.map(({ v }) => Math.abs(v[k]));
+    return (1 + dot(weights, misfits)) / (1 + weights.reduce((a, b) => a + b, 0));
+  });
+  return { ...belief, conflict };
+}
+
+const certainty = (cov: number[][], conflict: number[], skill: number): number =>
+  Math.max(0, 1 - cov[skill][skill] * conflict[skill]);
+
+export function skillLevels(answers: Answers): Record<string, number> {
+  const { mean } = estimate(answers);
+  return Object.fromEntries(SKILLS.map((s, i) => [s.id, mean[i]]));
+}
+
+// From 0, nothing known, to 1, no doubt left.
+export function certainties(answers: Answers): Record<string, number> {
+  const { cov, conflict } = estimate(answers);
+  return Object.fromEntries(SKILLS.map((s, i) => [s.id, certainty(cov, conflict, i)]));
+}
+
+export const accuracy = (answers: Answers): number => average(Object.values(certainties(answers)));
+
+// Below this certainty a skill gets follow-up questions.
+export const SURE = 0.58;
+
+// The unanswered follow-ups that clear up the most about the skills still in doubt.
+export function followUps(answers: Answers, count = 8): Statement[] {
+  const { conflict, ...start } = estimate(answers);
+  let state: Belief = start;
+  const chosen: Statement[] = [];
+  while (chosen.length < count) {
+    const unsure = (i: number) => i < SKILLS.length && certainty(state.cov, conflict, i) < SURE;
+    let best: Statement | undefined;
+    let bestGain = 0;
+    for (const s of FOLLOW_UPS) {
+      if (s.id in answers || chosen.includes(s) || !unsure(indexOf.get(mainSkill(s))!)) continue;
+      const v = VECTORS.get(s.id)!;
+      const g = times(state.cov, v);
+      const gain = g.reduce((sum, x, i) => sum + (unsure(i) ? x * x * conflict[i] : 0), 0) / (dot(g, v) + NOISE);
+      if (gain > bestGain) [best, bestGain] = [s, gain];
+    }
+    if (!best) break;
+    chosen.push(best);
+    state = observe(state, VECTORS.get(best.id)!);
+  }
+  return chosen;
+}
+
+export const mainSkill = (s: Statement): string => Object.keys(s.links)[0];
 
 // Every way to spend the points.
 function allocations(count: number, total: number): number[][] {
@@ -47,94 +164,54 @@ function closestAllocation(ideal: number[]): number[] {
   return allocations(ideal.length, ATTR_TOTAL).reduce((a, b) => (error(b) < error(a) ? b : a));
 }
 
-// This person's own mean and spread, so harsh and generous raters are treated alike.
-export function baseline(answers: Answers): { mean: number; spread: number } {
-  const all = Object.values(answers).flatMap((a) => Object.values(a));
-  const mean = average(all);
-  return { mean, spread: Math.sqrt(average(all.map((x) => (x - mean) ** 2))) || 1 };
+export const averageRating = (answers: Answers): number => average(Object.values(answers));
+
+// Rounds to whole numbers but keeps the total.
+function roundKeepingTotal(xs: number[]): number[] {
+  const out = xs.map(Math.floor);
+  const missing = Math.round(xs.reduce((a, b) => a + b, 0)) - out.reduce((a, b) => a + b, 0);
+  const byRemainder = xs.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of byRemainder.slice(0, missing)) out[i]++;
+  return out;
 }
 
-// How far one rating moves its attribute, in points before rounding.
-export function attributePush(answers: Answers, skill: string, rating: number): number {
-  const { mean, spread } = baseline(answers);
-  const attribute = SKILLS.find((s) => s.id === skill)!.attribute;
-  const rowSize = SKILLS.filter((s) => s.attribute === attribute).length;
-  const ratings = Object.values(answers).filter((a) => skill in a).length;
-  return (SENSITIVITY * (rating - mean)) / spread / rowSize / ratings;
-}
-
+// The answers give each skill a level. The lowest level in a row is the base of its attribute, the rest is bonus.
+// One scale for all skills makes the bonuses use up their budget, and one shift makes the bases add up to 12.
 export function computeResult(answers: Answers): Result {
-  const avg = skillAverages(answers);
+  const levels = skillLevels(answers);
   const rows = ATTRIBUTES.map((a) => SKILLS.filter((s) => s.attribute === a.id).map((s) => s.id));
-  const { mean, spread } = baseline(answers);
-  const ideals = rows.map(
-    (row) => ATTR_TOTAL / rows.length + (SENSITIVITY * (average(row.map((id) => avg[id])) - mean)) / spread,
-  );
+  const lowest = rows.map((row) => Math.min(...row.map((id) => levels[id])));
+  const above = rows.flatMap((row, i) => row.map((id) => levels[id] - lowest[i]));
+  const scale = Math.min(MAX_SCALE, BONUS_TOTAL / above.reduce((a, b) => a + b, 0));
+  const ideals = lowest.map((x) => ATTR_TOTAL / rows.length + scale * (x - average(lowest)));
   const values = closestAllocation(ideals);
+  const bonuses = roundKeepingTotal(above.map((x) => scale * x));
   const byAttribute = (xs: number[]) =>
     Object.fromEntries(ATTRIBUTES.map((a, i) => [a.id, xs[i]])) as Record<AttributeId, number>;
   const attributes = byAttribute(values);
 
-  // The weakest skill in a row equals its attribute; the others are up to 4 higher.
   const skills: Record<string, number> = {};
-  rows.forEach((row, i) => {
-    const lowest = Math.min(...row.map((id) => avg[id]));
-    for (const id of row) skills[id] = values[i] + Math.round(avg[id] - lowest);
-  });
-  // Ties go to the higher-rated skill.
-  const main = SKILLS.reduce((a, b) => ((skills[b.id] - skills[a.id] || avg[b.id] - avg[a.id]) > 0 ? b : a)).id;
-  return { attributes, skills, main, archetype: bestArchetype(attributes, avg), averages: avg, ideal: byAttribute(ideals) };
+  rows.flat().forEach((id, i) => (skills[id] = attributes[SKILLS.find((s) => s.id === id)!.attribute] + bonuses[i]));
+  // Ties go to the skill with the higher level.
+  const main = SKILLS.reduce((a, b) => ((skills[b.id] - skills[a.id] || levels[b.id] - levels[a.id]) > 0 ? b : a)).id;
+  return { attributes, skills, main, archetype: bestArchetype(attributes, levels), levels };
 }
 
-// Uncertainty about a skill: 1 without ratings, near 0 with many ratings that agree.
-// It is the posterior variance of the skill's mean, with prior variance 1 and rating noise that starts at 1.
-function uncertainty(answers: Answers, skill: string, extraRatings = 0): number {
-  const ratings = Object.values(answers).flatMap((a) => (skill in a ? [a[skill]] : []));
-  const mean = average(ratings);
-  const squares = ratings.reduce((sum, x) => sum + (x - mean) ** 2, 0);
-  const noise = (2 + squares) / (2 + Math.max(0, ratings.length - 1));
-  return 1 / (1 + (ratings.length + extraRatings) / noise);
-}
-
-export const skillAccuracy = (answers: Answers, skill: string): number => 1 - uncertainty(answers, skill);
-
-export const accuracy = (answers: Answers): number => average(SKILLS.map((s) => skillAccuracy(answers, s.id)));
-
-// A result needs at least one rating of every skill.
-export const isReady = (answers: Answers): boolean =>
-  SKILLS.every((s) => Object.values(answers).some((a) => s.id in a));
-
-// The question whose missing ratings would improve accuracy the most.
-export function mostUseful(questions: Question[], answers: Answers): Question | undefined {
-  const gain = (x: Question) =>
-    x.options
-      .filter((o) => !(o.skill in (answers[x.id] ?? {})))
-      .reduce((sum, o) => sum + uncertainty(answers, o.skill) - uncertainty(answers, o.skill, 1), 0);
-  let best: Question | undefined;
-  let bestGain = 0;
-  for (const x of questions) {
-    // The margin keeps the listed order on ties.
-    if (gain(x) > bestGain + 1e-9) [best, bestGain] = [x, gain(x)];
-  }
-  return best;
-}
+// A result needs all situations. Follow-ups are optional.
+export const isReady = (answers: Answers): boolean => QUESTIONS.every((x) => x.options.every((o) => o.id in answers));
 
 export interface Reason {
-  question: string;
-  statement: string;
+  statement: Statement;
   rating: number;
+  effect: number; // positive when the rating speaks for the skill
 }
 
-// The most telling answers for a skill: the ratings furthest from the middle, highest first.
-export function reasons(questions: Question[], answers: Answers, skill: string, count = 4): Reason[] {
-  const middle = (SCALE.length - 1) / 2;
-  return questions
-    .flatMap((x) => x.options.filter((o) => o.skill === skill && skill in (answers[x.id] ?? {})).map((o) => ({
-      question: x.title,
-      statement: o.text,
-      rating: answers[x.id][skill],
-    })))
-    .sort((a, b) => Math.abs(b.rating - middle) - Math.abs(a.rating - middle))
+// The most telling answers for a skill, those that speak for it first.
+export function reasons(answers: Answers, skill: string, count = 4): Reason[] {
+  const mean = averageRating(answers);
+  return STATEMENTS.filter((s) => s.id in answers && skill in s.links)
+    .map((s) => ({ statement: s, rating: answers[s.id], effect: s.links[skill] * (answers[s.id] - mean) }))
+    .sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect))
     .slice(0, count)
-    .sort((a, b) => b.rating - a.rating);
+    .sort((a, b) => b.effect - a.effect);
 }

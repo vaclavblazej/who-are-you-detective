@@ -1,7 +1,7 @@
 import { ATTRIBUTES, SKILLS, attributeById, fullImageUrl, imageUrl, skillById, type Skill } from "./skills.js";
-import { QUESTIONS, type Question } from "./questions.js";
+import { FOLLOW_UPS, QUESTIONS, STATEMENTS, type Question, type Statement } from "./questions.js";
 import {
-  accuracy, attributePush, baseline, computeResult, isReady, mostUseful, reasons, SCALE, skillAccuracy, skillAverages,
+  accuracy, averageRating, certainties, computeResult, followUps, isReady, reasons, SCALE,
   type Answers, type Result,
 } from "./scoring.js";
 import { decode, decodeLink, encode, isTakeLink, takeLink, VERSION } from "./share.js";
@@ -28,13 +28,7 @@ function load(): Answers {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Answers;
     // Keep only ratings of statements that still exist.
-    const kept: Answers = {};
-    for (const q of QUESTIONS) {
-      const ratings = saved[q.id] ?? {};
-      const known = q.options.filter((o) => o.skill in ratings).map((o) => [o.skill, ratings[o.skill]]);
-      if (known.length) kept[q.id] = Object.fromEntries(known);
-    }
-    return kept;
+    return Object.fromEntries(STATEMENTS.filter((s) => s.id in saved).map((s) => [s.id, saved[s.id]]));
   } catch {
     return {};
   }
@@ -57,10 +51,22 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+// The pointed questions about skills in doubt, then the ones already answered.
+function looseEnds(): Question {
+  return {
+    id: "loose-ends",
+    title: "Loose ends",
+    text: "Some of your answers point in different directions. These questions are only about what is still unclear.",
+    options: [...followUps(answers), ...FOLLOW_UPS.filter((s) => s.id in answers)],
+  };
+}
+
+const isLooseEnds = (q: Question): boolean => q.id === "loose-ends";
+
 function go(v: View, message = ""): void {
   notice = message;
   if (v === "quiz") {
-    current = mostUseful(QUESTIONS, answers) ?? QUESTIONS[0];
+    current = suggestion() ?? QUESTIONS[0];
     visited = [];
   }
   view = v;
@@ -227,20 +233,15 @@ function detail(s: Skill, result?: Result): HTMLElement {
       h(
         "div",
         { class: "sums" },
-        h("div", {}, h("div", {}, `${attr.name} base: +${base}`), h("div", {}, `Bonus from answers: +${total - base}`)),
+        h("div", {}, h("div", {}, `${attr.name}: ${base}`), h("div", {}, `Bonus: +${total - base}`)),
         h("div", { class: "total" }, "Total", h("b", {}, String(total))),
       ),
     );
     const list = h("ul", { class: "reasons" });
-    for (const x of reasons(QUESTIONS, answers, s.id, insight ? Infinity : undefined)) {
+    for (const { statement, rating, effect } of reasons(answers, s.id, insight ? Infinity : undefined)) {
+      const effectText = Math.abs(effect) < 0.1 ? "little effect" : effect > 0 ? `▲ speaks for ${s.name}` : `▼ speaks against ${s.name}`;
       list.append(
-        h(
-          "li",
-          {},
-          h("b", { title: SCALE[x.rating] }, String(x.rating + 1)),
-          h("div", {}, x.statement, h("small", {}, x.question),
-            ...(insight ? [h("small", { class: "push" }, `${attr.name} ${signed(attributePush(answers, s.id, x.rating))}`)] : [])),
-        ),
+        h("li", {}, h("b", {}, String(rating + 1)), h("div", {}, statement.text, h("small", { class: "push" }, effectText))),
       );
     }
     if (insight) text.append(calculation(s, result));
@@ -254,20 +255,18 @@ function detail(s: Skill, result?: Result): HTMLElement {
 }
 
 const percent = (x: number): string => `${Math.round(x * 100)}%`;
-const signed = (x: number): string => (x < 0 ? "−" : "+") + Math.abs(x).toFixed(2);
 
 function calculation(s: Skill, result: Result): HTMLElement {
   const attr = attributeById.get(s.attribute)!;
   const row = SKILLS.filter((x) => x.attribute === s.attribute);
-  const lowest = row.reduce((a, b) => (result.averages[b.id] < result.averages[a.id] ? b : a));
-  const rating = (x: number) => (x + 1).toFixed(1);
+  const lowest = row.reduce((a, b) => (result.levels[b.id] < result.levels[a.id] ? b : a));
   const bonus = lowest.id === s.id
-    ? `${s.name} has your lowest average rating in ${attr.name} (${rating(result.averages[s.id])}), so it gets no bonus.`
-    : `Your average for ${s.name} is ${rating(result.averages[s.id])}. Your lowest in ${attr.name} is ${lowest.name}, ${rating(result.averages[lowest.id])}. The rounded difference is the bonus.`;
+    ? `${s.name} is your lowest skill in ${attr.name}, so it sets the attribute and gets no bonus.`
+    : `Your lowest skill in ${attr.name} is ${lowest.name}, and it sets the attribute. The distance from there to ${s.name} is the bonus.`;
   return h("div", { class: "insight" },
-    h("p", {}, `${attr.name} starts at 3. Your ratings for its ${row.length} skills move it to ${result.ideal[s.attribute].toFixed(1)}. Fitting all attributes into 12 points, from 1 to 6 each, makes it ${result.attributes[s.attribute]}.`),
     h("p", {}, bonus),
-    h("p", {}, `Accuracy for ${s.name}: ${percent(skillAccuracy(answers, s.id))}. More ratings that agree with each other raise it.`),
+    h("p", {}, "The points are limited: the four attributes always add up to 12, and the bonuses share a fixed budget."),
+    h("p", {}, `Certainty for ${s.name}: ${percent(certainties(answers)[s.id])}. Answers that disagree lower it.`),
   );
 }
 
@@ -304,7 +303,7 @@ const KEEPS = "Your current answers stay under Saved takes on the home page";
 
 // Leads back to the questions, from the result or the home page.
 function quizButton(): HTMLElement {
-  const button = h("button", {}, mostUseful(QUESTIONS, answers) ? "Improve accuracy" : "Change answers");
+  const button = h("button", {}, suggestion() ? "Improve accuracy" : "Change answers");
   button.onclick = () => go("quiz");
   return button;
 }
@@ -317,7 +316,7 @@ function renderHome(): Node[] {
   const children: Node[] = [
     h("h1", { class: "plate" }, "Who are you, detective?"),
     h("p", {}, `${QUESTIONS.length} situations, ${QUESTIONS[0].options.length} statements each. Imagine yourself in the situation and rate how well each statement fits you.`),
-    h("p", {}, "You get a result once every skill has a rating, which takes two situations. Each further situation makes it more accurate. You can pause at any time."),
+    h("p", {}, "Then you get your result. If some answers disagree, a few pointed questions can settle what is still unclear. You can pause at any time."),
     start,
   ];
   if (ready) children.push(quizButton());
@@ -347,16 +346,18 @@ type Fill = "full" | "partial" | "empty";
 const FILL_LABELS: Record<Fill, string> = { full: "filled", partial: "partly filled", empty: "not filled" };
 
 function fillOf(q: Question): Fill {
-  const rated = Object.keys(answers[q.id] ?? {}).length;
+  const rated = q.options.filter((o) => o.id in answers).length;
   return rated === 0 ? "empty" : rated < q.options.length ? "partial" : "full";
 }
 
-// Treats the open situation as filled, so the suggestion is what helps after it.
+// The next unfinished situation, then the loose ends.
 function suggestion(): Question | undefined {
-  if (view !== "quiz") return mostUseful(QUESTIONS, answers);
-  const averages = skillAverages(answers);
-  const expected = Object.fromEntries(current.options.map((o) => [o.skill, averages[o.skill]]));
-  return mostUseful(QUESTIONS, { ...answers, [current.id]: { ...expected, ...answers[current.id] } });
+  const start = view === "quiz" ? QUESTIONS.indexOf(current) + 1 : 0;
+  const open = [...QUESTIONS.slice(start), ...QUESTIONS.slice(0, start)].find((q) => fillOf(q) !== "full" && (view !== "quiz" || q !== current));
+  if (open) return open;
+  if (!isReady(answers)) return undefined;
+  if (view === "quiz" && isLooseEnds(current) && fillOf(current) !== "full") return undefined;
+  return followUps(answers).length ? looseEnds() : undefined;
 }
 
 function show(q: Question): void {
@@ -368,7 +369,7 @@ function show(q: Question): void {
 }
 
 function visit(q: Question): void {
-  if (view === "quiz" && q !== current) visited.push(current);
+  if (view === "quiz" && q.id !== current.id) visited.push(current);
   show(q);
 }
 
@@ -378,7 +379,7 @@ function renderQuiz(): Node[] {
   back.onclick = () => show(visited.pop()!);
   const next = h("button", { id: "next" });
   next.onclick = () => visit(suggestion()!);
-  const finish = h("button", { id: "finish", title: "Needs at least one rating of every skill" }, "See result");
+  const finish = h("button", { id: "finish", title: "Needs all situations" }, "See result");
   finish.onclick = () => go("skills");
 
   return [h("section", { class: "quiz" },
@@ -387,9 +388,9 @@ function renderQuiz(): Node[] {
     ...(insight ? [insightIntro()] : []),
     h("div", { class: "scale-row" },
       h("span", { class: "muted" }, "Click a rating again to clear it."),
-      h("div", { class: "scale-head" }, h("span", {}, SCALE[0]), h("span", {}, SCALE[SCALE.length - 1])),
+      h("div", { class: "scale-head" }, ...(isLooseEnds(q) ? ["No", "Yes"] : [SCALE[0], SCALE[SCALE.length - 1]]).map((x) => h("span", {}, x))),
     ),
-    ...q.options.map((o) => ratingRow(o.skill, o.text)),
+    ...q.options.map((o) => ratingRow(o)),
     h("div", { class: "row" }, back, next, finish),
   )];
 }
@@ -399,7 +400,7 @@ function updateQuiz(): void {
   const useful = suggestion();
   const next = document.getElementById("next") as HTMLButtonElement;
   const finish = document.getElementById("finish") as HTMLButtonElement;
-  next.textContent = useful ? `Next: ${useful.title}` : "Next";
+  next.textContent = !useful ? "Next" : isLooseEnds(useful) && isLooseEnds(current) ? "More loose ends" : `Next: ${useful.title}`;
   next.disabled = !useful;
   finish.disabled = !isReady(answers);
   next.classList.toggle("primary", !!useful);
@@ -409,72 +410,53 @@ function updateQuiz(): void {
 
 function insightIntro(): HTMLElement {
   return h("div", { class: "insight" },
-    h("p", {}, "Each statement tests one skill. A rating above your own average raises that skill and its attribute. A rating below it lowers them."),
+    h("p", {}, "Every answer is a hint about several skills. ▲ means that agreeing speaks for the skill, ▼ that it speaks against it. Ratings below your own average turn this around."),
     h("p", { id: "average" }, averageText()),
   );
 }
 
 function averageText(): string {
   if (!Object.keys(answers).length) return "You have no average yet.";
-  return `Your average so far: ${(baseline(answers).mean + 1).toFixed(1)}`;
+  return `Your average so far: ${(averageRating(answers) + 1).toFixed(1)}`;
 }
 
-function effectText(skill: string): string {
-  const s = skillById.get(skill)!;
-  const rating = answers[current.id]?.[skill];
-  if (rating === undefined) {
-    const count = QUESTIONS.filter((q) => q.options.some((o) => o.skill === skill)).length;
-    return `1 of ${count} statements for this skill`;
-  }
-  const names = `${s.name} and ${attributeById.get(s.attribute)!.name}`;
-  const difference = rating - baseline(answers).mean;
-  if (Math.abs(difference) < 0.25) return "Close to your average: little effect";
-  return difference > 0 ? `▲ Raises ${names}` : `▼ Lowers ${names}`;
-}
-
-// Every rating moves the average, so all rows can change.
 function updateInsight(): void {
-  if (!insight) return;
-  document.getElementById("average")!.textContent = averageText();
-  for (const el of document.querySelectorAll<HTMLElement>("[data-effect]")) el.textContent = effectText(el.dataset.effect!);
+  if (insight) document.getElementById("average")!.textContent = averageText();
 }
 
-function skillTag(skill: string): HTMLElement {
-  const s = skillById.get(skill)!;
-  const attr = attributeById.get(s.attribute)!;
-  const effect = h("span", {}, effectText(skill));
-  effect.dataset.effect = skill;
-  const tag = h("small", { class: "tests" }, h("b", { title: s.blurb }, `${s.name} · ${attr.name}`), effect);
-  tag.style.setProperty("--attr", attr.color);
-  return tag;
+function skillTags(s: Statement): HTMLElement {
+  const tags = Object.entries(s.links).map(([id, link]) => {
+    const skill = skillById.get(id)!;
+    const tag = h("b", { title: skill.blurb }, `${link > 0 ? "▲" : "▼"} ${skill.name}`);
+    tag.style.setProperty("--attr", attributeById.get(skill.attribute)!.color);
+    return tag;
+  });
+  return h("small", { class: "tests" }, ...tags);
 }
 
-function rate(skill: string, value: number | undefined): void {
-  const ratings = { ...answers[current.id] };
-  if (value === undefined) delete ratings[skill];
-  else ratings[skill] = value;
-  if (Object.keys(ratings).length) answers[current.id] = ratings;
-  else delete answers[current.id];
+function rate(id: string, value: number | undefined): void {
+  if (value === undefined) delete answers[id];
+  else answers[id] = value;
   save();
-  const finished = QUESTIONS.every((q) => fillOf(q) === "full");
+  const finished = isReady(answers) && !followUps(answers).length;
   if (finished && localStorage.getItem(INSIGHT_KEY) === null) localStorage.setItem(INSIGHT_KEY, "off");
   renderNav();
   updateQuiz();
 }
 
-function ratingRow(skill: string, text: string): HTMLElement {
+function ratingRow(s: Statement): HTMLElement {
   const scale = h("div", { class: "scale" });
   SCALE.forEach((label, value) => {
-    const isChosen = () => answers[current.id]?.[skill] === value;
-    const input = h("input", { type: "radio", name: skill, value: String(value), checked: isChosen(), ariaLabel: label });
+    const isChosen = () => answers[s.id] === value;
+    const input = h("input", { type: "radio", name: s.id, value: String(value), checked: isChosen(), ariaLabel: label });
     input.onclick = () => {
       const clear = isChosen();
       if (clear) input.checked = false;
-      rate(skill, clear ? undefined : value);
+      rate(s.id, clear ? undefined : value);
     };
     scale.append(h("label", { title: label }, input, h("span", {}, String(value + 1))));
   });
-  return h("fieldset", { class: "rating" }, h("legend", {}, text, ...(insight ? [skillTag(skill)] : [])), scale);
+  return h("fieldset", { class: "rating" }, h("legend", {}, s.text, ...(insight ? [skillTags(s)] : [])), scale);
 }
 
 function viewButton(v: View, label: string): HTMLElement {
@@ -496,6 +478,16 @@ function stepButtons(): HTMLElement {
     };
     steps.append(step);
   });
+  const onLooseEnds = view === "quiz" && isLooseEnds(current);
+  const ends = onLooseEnds ? current : looseEnds();
+  const available = isReady(answers) && ends.options.length > 0;
+  const label = available ? `${ends.title}, ${FILL_LABELS[fillOf(ends)]}` : `${ends.title}: ${isReady(answers) ? "nothing is unclear" : "fill all situations first"}`;
+  const step = h("button", { class: available ? fillOf(ends) : "", disabled: !available && !onLooseEnds, title: label, ariaLabel: label }, "?");
+  if (onLooseEnds) step.setAttribute("aria-current", "step");
+  step.onclick = () => {
+    if (!onLooseEnds) visit(looseEnds());
+  };
+  steps.append(step);
   return steps;
 }
 
@@ -544,13 +536,13 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   // 1 to 5 rates the first statement without a rating.
-  const open = current.options.find((o) => !(o.skill in (answers[current.id] ?? {})));
+  const open = current.options.find((o) => !(o.id in answers));
   if (open && /^[1-5]$/.test(e.key)) {
-    document.querySelector<HTMLInputElement>(`input[name="${open.skill}"][value="${Number(e.key) - 1}"]`)?.click();
+    document.querySelector<HTMLInputElement>(`input[name="${open.id}"][value="${Number(e.key) - 1}"]`)?.click();
   }
 });
 
 addEventListener("hashchange", openLink);
 
 // Continue where the person left off.
-if (!openLink()) go(!Object.keys(answers).length ? "home" : mostUseful(QUESTIONS, answers) ? "quiz" : "skills");
+if (!openLink()) go(!Object.keys(answers).length ? "home" : !isReady(answers) ? "quiz" : "skills");

@@ -79,7 +79,7 @@ nav button.active { color: var(--ink); background: var(--paper); }
 .insight p + p { margin-top: 0.4rem; }
 .quiz .insight { max-width: 860px; }
 .tests { display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; margin-top: 0.35rem; font: 500 0.88rem var(--ui); color: var(--muted); }
-.tests b { padding-left: 0.45rem; border-left: 8px solid var(--attr); color: var(--fg); }
+.tests b { padding-left: 0.35rem; border-left: 4px solid var(--attr); font-weight: 500; color: var(--fg); }
 .scale { flex: none; display: flex; justify-content: space-between; width: 14.5rem; }
 .scale label { position: relative; cursor: pointer; }
 .scale input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
