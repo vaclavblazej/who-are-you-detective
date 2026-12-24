@@ -20,7 +20,7 @@
   background: var(--bg);
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; }
+body { display: flex; flex-direction: column; margin: 0; min-height: 100vh; }
 body::before {
   content: ""; position: fixed; z-index: -1; inset: 0;
   background: linear-gradient(rgb(8 14 17 / 0.68), rgb(8 14 17 / 0.68)), url("img/background.webp") center / cover;
@@ -31,7 +31,7 @@ nav {
   padding: 0.6rem 1.25rem;
 }
 .nav-side { display: flex; justify-content: space-between; align-items: center; }
-main { max-width: 1180px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 .muted { color: var(--muted); }
 
 .plate {
@@ -103,7 +103,7 @@ nav button.active { color: var(--ink); background: var(--paper); }
 .takes small { display: block; margin-top: 0.15rem; color: var(--muted); }
 .take-buttons { display: flex; gap: 0.4rem; }
 .take-buttons button { margin: 0; padding: 0.3rem 0.7rem; }
-footer { max-width: 1180px; margin: 0 auto; padding: 0 1.25rem 1.5rem; font-size: 0.85rem; color: var(--muted); }
+footer { padding: 0.6rem 1.25rem; text-align: center; font-size: 0.85rem; color: var(--muted); background: var(--bg); border-top: 1px solid var(--line); }
 
 /* Widen until the four rows of tiles fill the window height. */
 main:has(.sheet) {
