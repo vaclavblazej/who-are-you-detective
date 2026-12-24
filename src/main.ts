@@ -1,7 +1,7 @@
 import { ATTRIBUTES, SKILLS, attributeById, fullImageUrl, imageUrl, skillById, type Skill } from "./skills.js";
 import { QUESTIONS, type Question } from "./questions.js";
 import {
-  accuracy, attributePush, baseline, computeResult, isReady, mostUseful, reasons, SCALE, skillAccuracy,
+  accuracy, attributePush, baseline, computeResult, isReady, mostUseful, reasons, SCALE, skillAccuracy, skillAverages,
   type Answers, type Result,
 } from "./scoring.js";
 import { decode, decodeLink, encode, isTakeLink, takeLink, VERSION } from "./share.js";
@@ -351,8 +351,13 @@ function fillOf(q: Question): Fill {
   return rated === 0 ? "empty" : rated < q.options.length ? "partial" : "full";
 }
 
-const suggestion = (): Question | undefined =>
-  mostUseful(QUESTIONS.filter((q) => view !== "quiz" || q !== current), answers);
+// Treats the open situation as filled, so the suggestion is what helps after it.
+function suggestion(): Question | undefined {
+  if (view !== "quiz") return mostUseful(QUESTIONS, answers);
+  const averages = skillAverages(answers);
+  const expected = Object.fromEntries(current.options.map((o) => [o.skill, averages[o.skill]]));
+  return mostUseful(QUESTIONS, { ...answers, [current.id]: { ...expected, ...answers[current.id] } });
+}
 
 function show(q: Question): void {
   current = q;
