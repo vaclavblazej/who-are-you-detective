@@ -58,7 +58,7 @@ export const QUESTIONS: Question[] = [
       { endurance: 0.7, volition: 0.4, electrochemistry: -0.4 }],
     ["I pocket an old key that I find behind a cupboard.",
       { "inland-empire": 0.6, encyclopedia: 0.4, volition: -0.2 }],
-    ["I work out what goes where, what goes first and who stands on the stairs.",
+    ["I plan the move: which things go in first, and who carries what.",
       { "visual-calculus": 0.6, authority: 0.6 }],
     ["I stay with the stuck lock until it opens, even if it takes an hour.",
       { interfacing: 0.7, volition: 0.4, endurance: 0.2, "esprit-de-corps": -0.3 }],
