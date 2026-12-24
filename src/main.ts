@@ -51,13 +51,14 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-// The pointed questions about skills in doubt, then the ones already answered.
+// The pointed questions about skills in doubt. With none left, it shows the answered ones.
 function looseEnds(): Question {
+  const open = followUps(answers);
   return {
     id: "loose-ends",
     title: "Loose ends",
     text: "Some of your answers point in different directions. These questions are only about what is still unclear.",
-    options: [...followUps(answers), ...FOLLOW_UPS.filter((s) => s.id in answers)],
+    options: open.length ? open : FOLLOW_UPS.filter((s) => s.id in answers),
   };
 }
 
@@ -103,6 +104,11 @@ function switchTo(next: Answers): void {
 
 function restart(): void {
   switchTo({});
+  // Insight would give away what the statements test.
+  if (insight) {
+    insight = false;
+    localStorage.setItem(INSIGHT_KEY, "off");
+  }
   go("quiz");
 }
 
@@ -135,7 +141,9 @@ function copyButton(code: string): HTMLElement {
       button.textContent = "Copied";
       setTimeout(() => (button.textContent = "Copy link"), 2000);
     } catch {
-      prompt("Copy this link:", link);
+      const field = h("input", { class: "link", readOnly: true, value: link, ariaLabel: "Link to copy" });
+      button.replaceWith(field);
+      field.select();
     }
   };
   return button;
@@ -275,22 +283,15 @@ function archetypeCard(result: Result): HTMLElement {
   const stats = h("div", { class: "stats" });
   for (const attr of ATTRIBUTES) {
     const yours = result.attributes[attr.id];
-    const min = a.minimum?.[attr.id];
-    stats.append(
-      h(
-        "div",
-        { class: min !== undefined && yours < min ? "short" : "" },
-        h("b", {}, String(yours)),
-        h("span", {}, attr.name),
-        ...(min === undefined ? [] : [h("small", {}, `min ${min}`)]),
-      ),
-    );
+    stats.append(h("div", {}, h("b", {}, String(yours)), h("span", {}, attr.name)));
   }
+  const top = [...SKILLS].sort((x, y) => result.skills[y.id] - result.skills[x.id] || result.levels[y.id] - result.levels[x.id]);
+  const strongest = `Your strongest skills: ${top.slice(0, 3).map((s) => s.name).join(", ")}.`;
   return h(
     "section",
     { class: "archetype" },
     pictureLink(a.source, h("img", { src: `img/archetypes/${a.id}.webp`, alt: "" })),
-    h("div", {}, h("p", { class: "muted" }, "Your archetype"), h("h3", {}, a.name), h("p", {}, a.blurb), stats),
+    h("div", {}, h("p", { class: "muted" }, "Your archetype"), h("h3", {}, a.name), h("p", {}, a.blurb), h("p", {}, strongest), stats),
   );
 }
 
@@ -315,6 +316,7 @@ function renderHome(): Node[] {
   start.onclick = () => go(ready ? "skills" : "quiz");
   const children: Node[] = [
     h("h1", { class: "plate" }, "Who are you, detective?"),
+    h("p", {}, "Which voices in your head are the loudest? This quiz turns your answers into a character from the game Disco Elysium: four attributes, 24 skills and an archetype. You don't need to know the game."),
     h("p", {}, `${QUESTIONS.length} situations, ${QUESTIONS[0].options.length} statements each. Imagine yourself in the situation and rate how well each statement fits you.`),
     h("p", {}, "Then you get your result. If some answers disagree, a few pointed questions can settle what is still unclear. You can pause at any time."),
     start,
@@ -360,6 +362,10 @@ function suggestion(): Question | undefined {
   return followUps(answers).length ? looseEnds() : undefined;
 }
 
+// With nothing left to fill, Next still steps through the situations.
+const nextQuestion = (): Question | undefined =>
+  suggestion() ?? (isLooseEnds(current) ? undefined : QUESTIONS[QUESTIONS.indexOf(current) + 1]);
+
 function show(q: Question): void {
   current = q;
   notice = "";
@@ -375,10 +381,14 @@ function visit(q: Question): void {
 
 function renderQuiz(): Node[] {
   const q = current;
-  const back = h("button", { disabled: visited.length === 0 }, "Back");
-  back.onclick = () => show(visited.pop()!);
+  const previous = visited.at(-1) ?? QUESTIONS[QUESTIONS.indexOf(q) - 1];
+  const back = h("button", { disabled: !previous }, "Back");
+  back.onclick = () => {
+    visited.pop();
+    show(previous);
+  };
   const next = h("button", { id: "next" });
-  next.onclick = () => visit(suggestion()!);
+  next.onclick = () => visit(nextQuestion()!);
   const finish = h("button", { id: "finish", title: "Needs all situations" }, "See result");
   finish.onclick = () => go("skills");
 
@@ -400,8 +410,9 @@ function updateQuiz(): void {
   const useful = suggestion();
   const next = document.getElementById("next") as HTMLButtonElement;
   const finish = document.getElementById("finish") as HTMLButtonElement;
-  next.textContent = !useful ? "Next" : isLooseEnds(useful) && isLooseEnds(current) ? "More loose ends" : `Next: ${useful.title}`;
-  next.disabled = !useful;
+  const following = nextQuestion();
+  next.textContent = !following ? "Next" : isLooseEnds(following) && isLooseEnds(current) ? "More loose ends" : `Next: ${following.title}`;
+  next.disabled = !following;
   finish.disabled = !isReady(answers);
   next.classList.toggle("primary", !!useful);
   finish.classList.toggle("primary", !useful);

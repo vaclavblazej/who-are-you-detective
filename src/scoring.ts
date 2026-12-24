@@ -189,12 +189,13 @@ export function computeResult(answers: Answers): Result {
   const byAttribute = (xs: number[]) =>
     Object.fromEntries(ATTRIBUTES.map((a, i) => [a.id, xs[i]])) as Record<AttributeId, number>;
   const attributes = byAttribute(values);
+  const strengths = byAttribute(rows.map((row) => average(row.map((id) => levels[id]))));
 
   const skills: Record<string, number> = {};
   rows.flat().forEach((id, i) => (skills[id] = attributes[SKILLS.find((s) => s.id === id)!.attribute] + bonuses[i]));
   // Ties go to the skill with the higher level.
   const main = SKILLS.reduce((a, b) => ((skills[b.id] - skills[a.id] || levels[b.id] - levels[a.id]) > 0 ? b : a)).id;
-  return { attributes, skills, main, archetype: bestArchetype(attributes, levels), levels };
+  return { attributes, skills, main, archetype: bestArchetype(strengths), levels };
 }
 
 // A result needs all situations. Follow-ups are optional.

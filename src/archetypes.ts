@@ -5,8 +5,7 @@ export interface Archetype {
   name: string;
   blurb: string;
   source: string; // page with the full-size picture
-  minimum?: Record<AttributeId, number>;
-  signature?: string;
+  build?: Record<AttributeId, number>; // the attributes it has in the game
 }
 
 const PLAYSTATION_BLOG =
@@ -18,46 +17,39 @@ const ARCHETYPES: Required<Archetype>[] = [
     name: "Thinker",
     blurb: "You live in your head. Facts, theories and new ideas come first, and people come second.",
     source: PLAYSTATION_BLOG,
-    minimum: { intellect: 5, psyche: 1, physique: 2, motorics: 4 },
-    signature: "encyclopedia",
+    build: { intellect: 5, psyche: 1, physique: 2, motorics: 4 },
   },
   {
     id: "sensitive",
     name: "Sensitive",
     blurb: "You go by feeling. You read people and places deeply, sometimes more deeply than is good for you.",
     source: PLAYSTATION_BLOG,
-    minimum: { intellect: 1, psyche: 5, physique: 4, motorics: 2 },
-    signature: "inland-empire",
+    build: { intellect: 1, psyche: 5, physique: 4, motorics: 2 },
   },
   {
     id: "physical",
     name: "Physical",
     blurb: "You act first. Your body gets things done while others are still talking.",
     source: PLAYSTATION_BLOG,
-    minimum: { intellect: 1, psyche: 2, physique: 5, motorics: 4 },
-    signature: "hand-eye-coordination",
+    build: { intellect: 1, psyche: 2, physique: 5, motorics: 4 },
   },
 ];
 
 const CUSTOM: Archetype = {
   id: "custom",
   name: "Your own",
-  blurb: "You don't fit any of the ready-made types. Your mix is your own.",
+  blurb: "Your mix is rarer than the ready-made types of the game.",
   source: "https://gamersdecide.com/articles/best-disco-elysium-archetypes",
 };
 
-// More missing points than this and no ready-made type fits.
-const MAX_MISSING = 2;
+// An archetype fits only if its main attribute is the strongest, or this close to it.
+const MARGIN = 0.1;
 
-export function missingPoints(a: Required<Archetype>, attributes: Record<AttributeId, number>): number {
-  return ATTRIBUTES.reduce((sum, { id }) => sum + Math.max(0, a.minimum[id] - attributes[id]), 0);
-}
-
-// Best fit: the fewest points below the archetype's minimums. Ties go to the stronger signature skill.
-export function bestArchetype(attributes: Record<AttributeId, number>, averages: Record<string, number>): Archetype {
-  const [best] = [...ARCHETYPES].sort(
-    (a, b) =>
-      missingPoints(a, attributes) - missingPoints(b, attributes) || averages[b.signature] - averages[a.signature],
-  );
-  return missingPoints(best, attributes) <= MAX_MISSING ? best : CUSTOM;
+// Works on the average skill level per attribute, so a single weak skill can't decide it.
+export function bestArchetype(strengths: Record<AttributeId, number>): Archetype {
+  const top = Math.max(...Object.values(strengths));
+  const main = (a: Required<Archetype>) => ATTRIBUTES.reduce((x, y) => (a.build[y.id] > a.build[x.id] ? y : x)).id;
+  const fit = (a: Required<Archetype>) => ATTRIBUTES.reduce((sum, { id }) => sum + (a.build[id] - 3) * strengths[id], 0);
+  const [best] = ARCHETYPES.filter((a) => strengths[main(a)] >= top - MARGIN).sort((a, b) => fit(b) - fit(a));
+  return best && fit(best) > 0 ? best : CUSTOM;
 }
