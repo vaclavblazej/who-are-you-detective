@@ -485,11 +485,10 @@ function viewButton(v: View, label: string): HTMLElement {
 
 function stepButtons(): HTMLElement {
   const steps = h("div", { class: "steps", role: "group", ariaLabel: "Questions" });
-  const useful = suggestion();
   QUESTIONS.forEach((q, i) => {
     const fill = fillOf(q);
-    const label = `${q.title}, ${FILL_LABELS[fill]}${q === useful ? ", most useful next" : ""}`;
-    const step = h("button", { class: fill + (q === useful ? " useful" : ""), title: label, ariaLabel: `${i + 1}: ${label}` }, String(i + 1));
+    const label = `${q.title}, ${FILL_LABELS[fill]}`;
+    const step = h("button", { class: fill, title: label, ariaLabel: `${i + 1}: ${label}` }, String(i + 1));
     if (view === "quiz" && q === current) step.setAttribute("aria-current", "step");
     step.onclick = () => {
       visit(q);

@@ -62,7 +62,6 @@ nav button.active { color: var(--ink); background: var(--paper); }
 .steps button { width: 2.1rem; padding: 0.25rem 0; text-align: center; }
 .steps button.full { color: var(--ink); background: var(--paper); }
 .steps button.partial { background: linear-gradient(to top, #6b7f82 50%, rgb(0 0 0 / 0.35) 50%); }
-.steps button.useful { border-color: var(--accent); }
 .steps button[aria-current] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .question { margin: 0 0 1.4rem; font-size: 1.15rem; line-height: 1.5; }
 .scale-row { display: flex; align-items: baseline; gap: 0.3rem 1rem; margin-bottom: 0.4rem; font-size: 0.9rem; }
