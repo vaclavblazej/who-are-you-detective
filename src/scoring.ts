@@ -22,6 +22,8 @@ const ATTR_TOTAL = 12;
 const BONUS_TOTAL = 48;
 // Most points per level, so that nearly equal answers are not blown up to fill the budget.
 const MAX_SCALE = 8;
+// Row averages differ less than single skills, so attributes are spread out more.
+const ATTR_SPREAD = 2;
 
 const average = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
@@ -118,7 +120,7 @@ export function certainties(answers: Answers): Record<string, number> {
   return Object.fromEntries(SKILLS.map((s, i) => [s.id, certainty(cov, conflict, i)]));
 }
 
-export const accuracy = (answers: Answers): number => average(Object.values(certainties(answers)));
+export const overallCertainty = (answers: Answers): number => average(Object.values(certainties(answers)));
 
 // Below this certainty a skill gets follow-up questions.
 export const SURE = 0.58;
@@ -175,27 +177,28 @@ function roundKeepingTotal(xs: number[]): number[] {
   return out;
 }
 
-// The answers give each skill a level. The lowest level in a row is the base of its attribute, the rest is bonus.
-// One scale for all skills makes the bonuses use up their budget, and one shift makes the bases add up to 12.
+// The answers give each skill a level. The average of a row sets its attribute. The bonus is how far a
+// skill lies above the lowest one in its row, so the lowest skill equals the attribute.
+// One scale for all skills makes the bonuses use up their budget, and one shift makes the attributes add up to 12.
 export function computeResult(answers: Answers): Result {
   const levels = skillLevels(answers);
   const rows = ATTRIBUTES.map((a) => SKILLS.filter((s) => s.attribute === a.id).map((s) => s.id));
   const lowest = rows.map((row) => Math.min(...row.map((id) => levels[id])));
   const above = rows.flatMap((row, i) => row.map((id) => levels[id] - lowest[i]));
   const scale = Math.min(MAX_SCALE, BONUS_TOTAL / above.reduce((a, b) => a + b, 0));
-  const ideals = lowest.map((x) => ATTR_TOTAL / rows.length + scale * (x - average(lowest)));
+  const strengths = rows.map((row) => average(row.map((id) => levels[id])));
+  const ideals = strengths.map((x) => ATTR_TOTAL / rows.length + ATTR_SPREAD * scale * (x - average(strengths)));
   const values = closestAllocation(ideals);
   const bonuses = roundKeepingTotal(above.map((x) => scale * x));
   const byAttribute = (xs: number[]) =>
     Object.fromEntries(ATTRIBUTES.map((a, i) => [a.id, xs[i]])) as Record<AttributeId, number>;
   const attributes = byAttribute(values);
-  const strengths = byAttribute(rows.map((row) => average(row.map((id) => levels[id]))));
 
   const skills: Record<string, number> = {};
   rows.flat().forEach((id, i) => (skills[id] = attributes[SKILLS.find((s) => s.id === id)!.attribute] + bonuses[i]));
   // Ties go to the skill with the higher level.
   const main = SKILLS.reduce((a, b) => ((skills[b.id] - skills[a.id] || levels[b.id] - levels[a.id]) > 0 ? b : a)).id;
-  return { attributes, skills, main, archetype: bestArchetype(strengths), levels };
+  return { attributes, skills, main, archetype: bestArchetype(byAttribute(strengths)), levels };
 }
 
 // A result needs all situations. Follow-ups are optional.

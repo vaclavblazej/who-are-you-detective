@@ -19,9 +19,9 @@ Six situations have eight statements each. They describe plain behaviour, and ea
 
 - Every answer is a fuzzy hint. A small probability model turns all answers into a level and a certainty for each skill.
 - Answers that disagree about a skill lower its certainty. Uncertain skills get pointed questions on the "Loose ends" page (the `?` step). All others stay hidden.
-- Points are limited. The lowest skill in a row sets its attribute, and the four attributes add up to 12. The skills above it share a fixed bonus budget. The archetype comes from the average level per attribute, so one weak skill can't decide it.
+- Points are limited. The average level of a row sets its attribute, and the four attributes add up to 12. The lowest skill in a row equals the attribute, and the skills above it share a fixed bonus budget. The archetype also comes from the averages, so one weak skill can't decide it.
 
-"Accuracy" is the average certainty. The model and its settings are in `src/scoring.ts`.
+"Certainty" in the header is the average over all skills. The model and its settings are in `src/scoring.ts`.
 
 ## Insight
 

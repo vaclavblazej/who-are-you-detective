@@ -1,7 +1,7 @@
 import { ATTRIBUTES, SKILLS, attributeById, fullImageUrl, imageUrl, skillById, type Skill } from "./skills.js";
 import { FOLLOW_UPS, QUESTIONS, STATEMENTS, type Question, type Statement } from "./questions.js";
 import {
-  accuracy, averageRating, certainties, computeResult, followUps, isReady, reasons, SCALE,
+  averageRating, certainties, computeResult, followUps, isReady, overallCertainty, reasons, SCALE,
   type Answers, type Result,
 } from "./scoring.js";
 import { decode, decodeLink, encode, isTakeLink, takeLink, VERSION } from "./share.js";
@@ -13,6 +13,9 @@ const TAKES_KEY = `disco-questionnaire:takes-v${VERSION}`;
 const INSIGHT_KEY = "disco-questionnaire:insight"; // "on" or "off"; missing while locked
 const app = document.getElementById("app")!;
 const nav = document.getElementById("nav")!;
+// The same widths as in style.css.
+const narrow = matchMedia("(max-width: 900px)");
+const phone = matchMedia("(max-width: 650px)");
 
 let view: View = "home";
 let answers: Answers = load(); // may hold partly filled questions
@@ -159,7 +162,7 @@ function takeRow(take: Answers, label: string, buttons: HTMLElement[], remove: (
     render();
   };
   return h("li", {},
-    h("div", {}, h("b", {}, title), h("small", {}, `${label} · accuracy ${percent(accuracy(take))}`)),
+    h("div", {}, h("b", {}, title), h("small", {}, `${label} · certainty ${percent(overallCertainty(take))}`)),
     h("div", { class: "take-buttons" }, ...buttons, copyButton(encode(take)), removeButton));
 }
 
@@ -208,9 +211,13 @@ function tile(s: Skill, result?: Result): HTMLElement {
   btn.ariaPressed = String(isSelected);
   btn.dataset.skill = s.id;
   btn.onclick = () => {
+    const top = btn.getBoundingClientRect().top;
     selected = s.id;
     render();
-    document.querySelector<HTMLElement>(`[data-skill="${s.id}"]`)?.focus({ preventScroll: true });
+    const redrawn = document.querySelector<HTMLElement>(`[data-skill="${s.id}"]`)!;
+    redrawn.focus({ preventScroll: true });
+    // The details may have moved from above the tile to below it.
+    if (narrow.matches) scrollBy(0, redrawn.getBoundingClientRect().top - top);
   };
   return btn;
 }
@@ -269,9 +276,10 @@ function calculation(s: Skill, result: Result): HTMLElement {
   const row = SKILLS.filter((x) => x.attribute === s.attribute);
   const lowest = row.reduce((a, b) => (result.levels[b.id] < result.levels[a.id] ? b : a));
   const bonus = lowest.id === s.id
-    ? `${s.name} is your lowest skill in ${attr.name}, so it sets the attribute and gets no bonus.`
-    : `Your lowest skill in ${attr.name} is ${lowest.name}, and it sets the attribute. The distance from there to ${s.name} is the bonus.`;
+    ? `${s.name} is your lowest skill in ${attr.name}, so it gets no bonus.`
+    : `Your lowest skill in ${attr.name} is ${lowest.name}. The distance from there to ${s.name} is the bonus.`;
   return h("div", { class: "insight" },
+    h("p", {}, `${attr.name} comes from the average of its six skills.`),
     h("p", {}, bonus),
     h("p", {}, "The points are limited: the four attributes always add up to 12, and the bonuses share a fixed budget."),
     h("p", {}, `Certainty for ${s.name}: ${percent(certainties(answers)[s.id])}. Answers that disagree lower it.`),
@@ -297,14 +305,24 @@ function archetypeCard(result: Result): HTMLElement {
 
 function sheet(result?: Result): HTMLElement {
   selected ??= result?.main ?? SKILLS[0].id;
-  return h("div", { class: "sheet" }, grid(result), detail(skillById.get(selected)!, result));
+  const skill = skillById.get(selected)!;
+  const tiles = grid(result);
+  const panel = detail(skill, result);
+  if (!narrow.matches) return h("div", { class: "sheet" }, tiles, panel);
+  // On small screens the details open below the row of the chosen tile.
+  const columns = phone.matches ? 3 : 6;
+  const place = SKILLS.filter((s) => s.attribute === skill.attribute).indexOf(skill);
+  let last = tiles.querySelector(`[data-skill="${skill.id}"]`)!;
+  for (let i = place % columns; i < columns - 1; i++) last = last.nextElementSibling!;
+  last.after(panel);
+  return h("div", { class: "sheet" }, tiles);
 }
 
 const KEEPS = "Your current answers stay under Saved takes on the home page";
 
 // Leads back to the questions, from the result or the home page.
 function quizButton(): HTMLElement {
-  const button = h("button", {}, suggestion() ? "Improve accuracy" : "Change answers");
+  const button = h("button", {}, suggestion() ? "Improve certainty" : "Change answers");
   button.onclick = () => go("quiz");
   return button;
 }
@@ -397,7 +415,7 @@ function renderQuiz(): Node[] {
     h("p", { class: "question" }, q.text),
     ...(insight ? [insightIntro()] : []),
     h("div", { class: "scale-row" },
-      h("span", { class: "muted" }, "Click a rating again to clear it."),
+      h("span", { class: "muted" }, "Choose a rating again to clear it."),
       h("div", { class: "scale-head" }, ...(isLooseEnds(q) ? ["No", "Yes"] : [SCALE[0], SCALE[SCALE.length - 1]]).map((x) => h("span", {}, x))),
     ),
     ...q.options.map((o) => ratingRow(o)),
@@ -503,14 +521,14 @@ function stepButtons(): HTMLElement {
 }
 
 function renderNav(): void {
-  const value = percent(accuracy(answers));
+  const value = percent(overallCertainty(answers));
   const fill = h("div", { class: "progress-fill" });
   fill.style.width = value;
   const right = h("div", { class: "nav-side" }, viewButton("skills", "Skills"));
   if (localStorage.getItem(INSIGHT_KEY) !== null) right.append(insightToggle());
   nav.replaceChildren(
     h("div", { class: "nav-side" },
-      h("span", { class: "accuracy", title: "How well your ratings pin down each skill" }, `Accuracy ${value}`),
+      h("span", { class: "certainty", title: "How well your ratings pin down each skill" }, `Certainty ${value}`),
       viewButton("home", "Home")),
     stepButtons(),
     right,
@@ -554,6 +572,11 @@ document.addEventListener("keydown", (e) => {
 });
 
 addEventListener("hashchange", openLink);
+for (const query of [narrow, phone]) {
+  query.addEventListener("change", () => {
+    if (view === "skills") render();
+  });
+}
 
 // Continue where the person left off.
 if (!openLink()) go(!Object.keys(answers).length ? "home" : !isReady(answers) ? "quiz" : "skills");
