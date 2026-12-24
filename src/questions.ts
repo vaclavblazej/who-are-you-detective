@@ -41,7 +41,7 @@ export const QUESTIONS: Question[] = [
       { perception: 0.7, empathy: 0.5 }],
     ["I say once what I think, and then I help to clear the plates.",
       { volition: 0.7, "esprit-de-corps": 0.4, rhetoric: -0.5 }],
-    ["I look up who first said that, and read it out at the table.",
+    ["I check the claim on my phone and read the facts out loud to everyone.",
       { encyclopedia: 0.7, rhetoric: 0.4, logic: 0.2, suggestion: -0.4 }],
     ["I laugh at the remark with the others, and think about it for days.",
       { composure: 0.6, drama: 0.4, "pain-threshold": -0.5 }],
