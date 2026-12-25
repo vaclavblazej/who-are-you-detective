@@ -439,7 +439,7 @@ function renderHome(): Node[] {
     h("p", {}, "Which voices in your head are the loudest? This quiz turns your answers into a character from the game Disco Elysium: four attributes, 24 skills and an archetype. You don't need to know the game."),
     h("p", {}, `${QUESTIONS.length} situations, ${QUESTIONS[0].options.length} statements each. Imagine yourself in the situation and rate how well each statement fits you.`),
     h("p", {}, "Then you get your result. If you like, you can confirm it with three more situations, and settle what is still unclear. You can pause at any time."),
-    h("p", {}, "It is free and ", h("a", { href: CODE, target: "_blank", rel: "noreferrer" }, "open source"), ", with no ads, no account, no tracking and no bullshit. All data stays in your browser, and your answers leave it only if you share a link yourself. This is for fun, not science: an AI (Claude) wrote the statements and chose which skills they count for, and nobody has tested them on real people. The result tells you how sure it is, and why."),
+    h("p", {}, "It is free and ", h("a", { href: CODE, target: "_blank", rel: "noreferrer" }, "open source"), ", with no ads, no account, no tracking and no bullshit. All data stays in your browser, and your answers leave it only if you share a link yourself. This is for fun, not science: an AI (Claude) wrote the statements and chose which skills they count for. The result tells you how sure it is, and why."),
     start,
   ];
   if (ready) children.push(quizButton());
