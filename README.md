@@ -47,6 +47,7 @@ The "Insight" button in the header shows which skills each statement is linked t
 ## Deploy
 
 `.github/workflows/pages.yml` builds and deploys to GitHub Pages on every push to `main`.
+The link preview needs full addresses. If the site moves, change them in `public/index.html`.
 In the repo settings, set Pages → Source to "GitHub Actions".
 
 ## Credits
