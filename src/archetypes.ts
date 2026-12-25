@@ -54,20 +54,26 @@ const MIXES: Record<string, string> = {
 
 const BALANCED = "You are balanced. No side of you clearly leads, so your single skills say more about you.";
 
-// The group of the main skill must have at least this many points.
+// The highest attribute must have at least this many points, so balanced builds match nothing.
 const SUPPORT = 4;
+// Most points the strongest attribute of an archetype may lie below the highest one.
+const MAX_GAP = 1;
 // Most points of difference to the build in the game, summed over the attributes.
 const MAX_DISTANCE = 6;
 
-// The main skill picks the archetype. It counts only if its whole group is the strongest one
-// and the attributes are not too far from the build in the game.
+// The attributes pick the archetype with the closest build in the game. The main skill only breaks ties.
 export function findArchetype(attributes: Record<AttributeId, number>, mainGroup?: AttributeId): Archetype {
   const top = Math.max(...Object.values(attributes));
-  const found = ARCHETYPES.find((a) => {
-    const group = ATTRIBUTES.reduce((x, y) => (a.build[y.id] > a.build[x.id] ? y : x)).id;
-    const distance = ATTRIBUTES.reduce((sum, { id }) => sum + Math.abs(a.build[id] - attributes[id]), 0);
-    return group === mainGroup && attributes[group] === top && top >= SUPPORT && distance <= MAX_DISTANCE;
-  });
+  const matches = ARCHETYPES.map((archetype) => {
+    const { build } = archetype;
+    const group = ATTRIBUTES.reduce((x, y) => (build[y.id] > build[x.id] ? y : x)).id;
+    const distance = ATTRIBUTES.reduce((sum, { id }) => sum + Math.abs(build[id] - attributes[id]), 0);
+    return { archetype, group, distance };
+  }).filter((m) => top >= SUPPORT && top - attributes[m.group] <= MAX_GAP && m.distance <= MAX_DISTANCE);
+  matches.sort((a, b) => a.distance - b.distance
+    || Number(b.group === mainGroup) - Number(a.group === mainGroup)
+    || attributes[b.group] - attributes[a.group]);
+  const found = matches[0]?.archetype;
   if (found) return found;
   const isBalanced = Object.values(attributes).every((x) => x === top);
   // Ties go to the group of the main skill.
