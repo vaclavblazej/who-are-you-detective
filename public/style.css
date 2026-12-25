@@ -190,9 +190,6 @@ main:has(.sheet) {
 
 .home { display: grid; grid-template-columns: minmax(0, 42rem) minmax(0, 24rem); justify-content: space-between; align-items: center; gap: 2.5rem; }
 .home p, .intro p { margin: 0 0 1.1rem; font-size: 1.15rem; line-height: 1.5; }
-.promises { margin: 1rem 0 0; padding: 1rem 0 0; list-style: none; border-top: 1px solid var(--line); line-height: 1.45; }
-.promises li { margin-bottom: 0.4rem; }
-.promises b { font: 700 1.05rem var(--ui); }
 .faces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .faces img { display: block; width: 100%; aspect-ratio: 18 / 25; object-fit: cover; }
 .intro { margin: 0 0 1.2rem; }

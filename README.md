@@ -3,6 +3,8 @@
 A one-page quiz that works out your Disco Elysium attributes and skills.
 TypeScript, no framework, no backend.
 
+This project is entirely vibe-coded: an AI (Claude Code) wrote the code, the statements and the scoring, directed by a human.
+
 ## Build
 
 ```sh
@@ -52,3 +54,7 @@ The background is the game's [Steam library artwork](https://cdn.cloudflare.stea
 Archetype pictures are screenshots from the same game, via the [PlayStation Blog](https://blog.playstation.com/2021/03/29/what-kind-of-detective-to-become-in-disco-elysium-the-final-cut/) and [Gamers Decide](https://gamersdecide.com/articles/best-disco-elysium-archetypes).
 
 The interface font is [Fira Sans Condensed](https://fonts.google.com/specimen/Fira+Sans+Condensed) (SIL Open Font License, see `public/fonts/LICENSE`).
+
+## License
+
+The code is under the [MIT license](LICENSE). The license covers only the code. It does not cover the game's portraits, artwork and screenshots (© ZA/UM) or the font (SIL Open Font License).
