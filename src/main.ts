@@ -429,7 +429,7 @@ const FACES = [0, 1, 2].flatMap((i) => ATTRIBUTES.map((a) => SKILLS.filter((s) =
 const PROMISES = [
   ["Free and open source.", "No ads, no account, no bullshit."],
   ["No tracking.", "All data stays in your browser. Your answers leave it only if you share a link yourself."],
-  ["For fun, not science.", "The author decided by hand which statement counts for which skill. The result tells you how sure it is, and why."],
+  ["For fun, not science.", "An AI (Claude) wrote the statements and chose which skills they count for. They have not been tested on real people. The result tells you how sure it is, and why."],
 ];
 
 function renderHome(): Node[] {

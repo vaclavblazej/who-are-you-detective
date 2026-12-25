@@ -15,7 +15,7 @@ Set `BUILD_DIR` to build somewhere else.
 
 ## How it works
 
-Six situations have eight statements each. Three more situations are an optional confirmation. The statements describe plain behaviour, and most are linked to several skills, up or down, so there is no obvious way to max a skill. Each skill is the main one of two statements, and of one more in the confirmation. The link strengths are judgement calls, not measured data.
+Six situations have eight statements each. Three more situations are an optional confirmation. The statements describe plain behaviour, and most are linked to several skills, up or down, so there is no obvious way to max a skill. Each skill is the main one of two statements, and of one more in the confirmation. An AI (Claude) wrote the statements and chose the link strengths. They are judgement calls, not measured data.
 
 - Every answer is a fuzzy hint. A small probability model turns all answers into a level and a certainty for each skill.
 - Some statements need all their skills (`NEEDS_ALL`). There the weakest skill limits the rating, so the equations are solved in a few rounds.
