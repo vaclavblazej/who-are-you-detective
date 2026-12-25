@@ -9,7 +9,7 @@ export const SCALE = ["Not me", "A little", "Partly", "Mostly", "Very me"];
 export interface Result {
   attributes: Record<AttributeId, number>;
   skills: Record<string, number>;
-  main: string; // id of the strongest skill
+  main?: string; // id of the strongest skill; missing when no skill stands out
   archetype: Archetype;
   levels: Record<string, number>; // estimate per skill: 0 is typical, 1 is clearly high
 }
@@ -24,6 +24,8 @@ const BONUS_TOTAL = 48;
 const MAX_SCALE = 8;
 // Row averages differ less than single skills, so attributes are spread out more.
 const ATTR_SPREAD = 2;
+// The main skill must be this many points above the average skill.
+const STANDS_OUT = 2;
 
 const average = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
@@ -197,7 +199,8 @@ export function computeResult(answers: Answers): Result {
   const skills: Record<string, number> = {};
   rows.flat().forEach((id, i) => (skills[id] = attributes[SKILLS.find((s) => s.id === id)!.attribute] + bonuses[i]));
   // Ties go to the skill with the higher level.
-  const main = SKILLS.reduce((a, b) => ((skills[b.id] - skills[a.id] || levels[b.id] - levels[a.id]) > 0 ? b : a)).id;
+  const top = SKILLS.reduce((a, b) => ((skills[b.id] - skills[a.id] || levels[b.id] - levels[a.id]) > 0 ? b : a)).id;
+  const main = skills[top] - average(Object.values(skills)) >= STANDS_OUT ? top : undefined;
   return { attributes, skills, main, archetype: bestArchetype(byAttribute(strengths)), levels };
 }
 

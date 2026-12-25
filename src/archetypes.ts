@@ -37,9 +37,19 @@ const ARCHETYPES: Required<Archetype>[] = [
 
 const CUSTOM: Archetype = {
   id: "custom",
-  name: "Your own",
-  blurb: "Your mix is rarer than the ready-made types of the game.",
+  name: "Your own mix",
+  blurb: "None of the game's ready-made types fits you.",
   source: "https://gamersdecide.com/articles/best-disco-elysium-archetypes",
+};
+
+// Describes a custom mix by its two strongest attributes, in the order of ATTRIBUTES.
+const MIXES: Record<string, string> = {
+  "intellect psyche": "You think things through, and you also feel them strongly. Your head and your heart both get a say.",
+  "intellect physique": "You are clever and tough. You work out a plan, and then you have the strength to push it through.",
+  "intellect motorics": "You are clever and precise. You like to know how things work, and your hands can keep up.",
+  "psyche physique": "You feel strongly, and you trust your gut. People notice when you walk in.",
+  "psyche motorics": "You sense what people want, and you react quickly. You move through a crowd with ease.",
+  "physique motorics": "You are at home in your body. You are tough and quick, and you learn best by doing.",
 };
 
 // An archetype fits only if its main attribute is the strongest, or this close to it.
@@ -51,5 +61,8 @@ export function bestArchetype(strengths: Record<AttributeId, number>): Archetype
   const main = (a: Required<Archetype>) => ATTRIBUTES.reduce((x, y) => (a.build[y.id] > a.build[x.id] ? y : x)).id;
   const fit = (a: Required<Archetype>) => ATTRIBUTES.reduce((sum, { id }) => sum + (a.build[id] - 3) * strengths[id], 0);
   const [best] = ARCHETYPES.filter((a) => strengths[main(a)] >= top - MARGIN).sort((a, b) => fit(b) - fit(a));
-  return best && fit(best) > 0 ? best : CUSTOM;
+  if (best && fit(best) > 0) return best;
+  const strongest = [...ATTRIBUTES].sort((a, b) => strengths[b.id] - strengths[a.id]).slice(0, 2);
+  const mix = ATTRIBUTES.filter((a) => strongest.includes(a)).map((a) => a.id).join(" ");
+  return { ...CUSTOM, blurb: `${CUSTOM.blurb} ${MIXES[mix]}` };
 }

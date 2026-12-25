@@ -1,7 +1,7 @@
 import { ATTRIBUTES, SKILLS, attributeById, fullImageUrl, imageUrl, skillById, type Skill } from "./skills.js";
 import { FOLLOW_UPS, QUESTIONS, STATEMENTS, type Question, type Statement } from "./questions.js";
 import {
-  averageRating, certainties, computeResult, followUps, isReady, overallCertainty, reasons, SCALE,
+  averageRating, certainties, computeResult, followUps, isReady, overallCertainty, reasons, SCALE, SURE,
   type Answers, type Result,
 } from "./scoring.js";
 import { decode, decodeLink, encode, isTakeLink, takeLink, VERSION } from "./share.js";
@@ -154,7 +154,7 @@ function copyButton(code: string): HTMLElement {
 
 function takeRow(take: Answers, label: string, buttons: HTMLElement[], remove: () => void): HTMLElement {
   const result = isReady(take) ? computeResult(take) : undefined;
-  const title = result ? `${result.archetype.name}, ${skillById.get(result.main)!.name}` : "Unfinished";
+  const title = result ? [result.archetype.name, ...(result.main ? [skillById.get(result.main)!.name] : [])].join(", ") : "Unfinished";
   const removeButton = h("button", {}, "Remove");
   removeButton.onclick = () => {
     if (!confirm(`Remove this take (${title})? This cannot be undone.`)) return;
@@ -202,7 +202,7 @@ function tile(s: Skill, result?: Result): HTMLElement {
   if (result) {
     if (result.main === s.id) {
       btn.classList.add("main");
-      btn.append(h("span", { class: "badge" }, "Main skill"));
+      btn.append(h("span", { class: "badge" }, isSure(s.id) ? "Main skill" : "Main skill?"));
     }
     label.append(h("span", { class: "tile-value" }, String(result.skills[s.id])));
   }
@@ -269,6 +269,8 @@ function detail(s: Skill, result?: Result): HTMLElement {
   return panel;
 }
 
+const isSure = (skill: string): boolean => certainties(answers)[skill] >= SURE;
+
 const percent = (x: number): string => `${Math.round(x * 100)}%`;
 
 function calculation(s: Skill, result: Result): HTMLElement {
@@ -286,21 +288,38 @@ function calculation(s: Skill, result: Result): HTMLElement {
   );
 }
 
+const KEEPS = "Your current answers stay under Saved takes on the home page";
+
+// Says which skill leads and how sure that is.
+function mainSkillNote(result: Result): Node[] {
+  if (!result.main) return [h("p", {}, "No skill stands out. Your answers are very even, so try using more of the scale.")];
+  const top = [...SKILLS].sort((x, y) => result.skills[y.id] - result.skills[x.id] || result.levels[y.id] - result.levels[x.id]);
+  const strongest = h("p", {}, `Your strongest skills: ${top.slice(0, 3).map((s) => s.name).join(", ")}.`);
+  if (isSure(result.main)) return [strongest];
+  const canSettle = followUps(answers).some((s) => result.main! in s.links);
+  const doubt = `Your main skill, ${skillById.get(result.main)!.name}, is still uncertain, because your answers about it disagree or say little.`;
+  return [strongest, h("p", { class: "doubt" }, doubt + (canSettle ? " The loose ends can settle it." : ""))];
+}
+
 function archetypeCard(result: Result): HTMLElement {
   const a = result.archetype;
-  const stats = h("div", { class: "stats" });
-  for (const attr of ATTRIBUTES) {
-    const yours = result.attributes[attr.id];
-    stats.append(h("div", {}, h("b", {}, String(yours)), h("span", {}, attr.name)));
-  }
-  const top = [...SKILLS].sort((x, y) => result.skills[y.id] - result.skills[x.id] || result.levels[y.id] - result.levels[x.id]);
-  const strongest = `Your strongest skills: ${top.slice(0, 3).map((s) => s.name).join(", ")}.`;
-  return h(
-    "section",
-    { class: "archetype" },
-    pictureLink(a.source, h("img", { src: `img/archetypes/${a.id}.webp`, alt: "" })),
-    h("div", {}, h("p", { class: "muted" }, "Your archetype"), h("h3", {}, a.name), h("p", {}, a.blurb), h("p", {}, strongest), stats),
+  const again = h("button", { title: KEEPS }, "New take");
+  again.onclick = restart;
+  const text = h("div", { class: "archetype-text" },
+    h("p", { class: "muted" }, "Your archetype"),
+    h("h1", { class: "plate" }, a.name),
+    ...(result.main || a.id !== "custom" ? [h("p", { class: "blurb" }, a.blurb)] : []),
+    ...mainSkillNote(result),
+    h("p", { class: "muted" }, `Certainty ${percent(overallCertainty(answers))}: how much your answers tell about each skill, and how well they agree. It is not a score.`),
+    h("div", { class: "row" }, quizButton(), copyButton(encode(answers)), again),
   );
+  const card = h("section", { class: "archetype" },
+    pictureLink(a.source, h("img", { src: `img/archetypes/${a.id}.webp`, alt: "" })), text);
+  if (result.main) {
+    const main = skillById.get(result.main)!;
+    card.append(h("div", { class: "lead" }, h("p", { class: "muted" }, "Main skill"), portrait(main), h("b", {}, `${main.name} ${result.skills[main.id]}`)));
+  }
+  return card;
 }
 
 function sheet(result?: Result): HTMLElement {
@@ -318,14 +337,15 @@ function sheet(result?: Result): HTMLElement {
   return h("div", { class: "sheet" }, tiles);
 }
 
-const KEEPS = "Your current answers stay under Saved takes on the home page";
-
 // Leads back to the questions, from the result or the home page.
 function quizButton(): HTMLElement {
   const button = h("button", {}, suggestion() ? "Improve certainty" : "Change answers");
   button.onclick = () => go("quiz");
   return button;
 }
+
+// Three portraits per attribute, one attribute per column.
+const FACES = [0, 1, 2].flatMap((i) => ATTRIBUTES.map((a) => SKILLS.filter((s) => s.attribute === a.id)[2 * i]));
 
 function renderHome(): Node[] {
   const started = Object.keys(answers).length > 0;
@@ -345,19 +365,23 @@ function renderHome(): Node[] {
     reset.onclick = restart;
     children.push(reset);
   }
-  return [h("section", { class: "home" }, ...children), ...takesSection()];
+  return [
+    h("section", { class: "home" }, h("div", { class: "home-text" }, ...children), h("div", { class: "faces" }, ...FACES.map(portrait))),
+    ...takesSection(),
+  ];
 }
 
 function renderSkills(): Node[] {
-  if (!isReady(answers)) return [h("h2", { class: "plate" }, "Skills"), sheet()];
-  const result = computeResult(answers);
-  const again = h("button", { title: KEEPS }, "New take");
-  again.onclick = restart;
+  if (isReady(answers)) {
+    const result = computeResult(answers);
+    return [archetypeCard(result), sheet(result)];
+  }
+  const start = h("button", { class: "primary" }, Object.keys(answers).length ? "Continue" : "Start the questionnaire");
+  start.onclick = () => go("quiz");
   return [
-    h("h2", { class: "plate" }, "Your stats"),
-    archetypeCard(result),
-    sheet(result),
-    h("div", { class: "row" }, quizButton(), copyButton(encode(answers)), again),
+    h("h2", { class: "plate" }, "Skills"),
+    h("div", { class: "row intro" }, h("p", {}, "These are the 24 skills. Rate all the situations to see how strong each one is in you."), start),
+    sheet(),
   ];
 }
 
@@ -412,10 +436,11 @@ function renderQuiz(): Node[] {
 
   return [h("section", { class: "quiz" },
     h("h2", { class: "plate" }, q.title),
+    h("p", { id: "position" }),
     h("p", { class: "question" }, q.text),
     ...(insight ? [insightIntro()] : []),
     h("div", { class: "scale-row" },
-      h("span", { class: "muted" }, "Choose a rating again to clear it."),
+      h("span", { class: "muted" }, "Choose a rating again to clear it.", h("span", { class: "keys" }, " Keys 1 to 5 work too.")),
       h("div", { class: "scale-head" }, ...(isLooseEnds(q) ? ["No", "Yes"] : [SCALE[0], SCALE[SCALE.length - 1]]).map((x) => h("span", {}, x))),
     ),
     ...q.options.map((o) => ratingRow(o)),
@@ -429,6 +454,9 @@ function updateQuiz(): void {
   const next = document.getElementById("next") as HTMLButtonElement;
   const finish = document.getElementById("finish") as HTMLButtonElement;
   const following = nextQuestion();
+  const rated = current.options.filter((o) => o.id in answers).length;
+  const place = isLooseEnds(current) ? "" : `Situation ${QUESTIONS.indexOf(current) + 1} of ${QUESTIONS.length} · `;
+  document.getElementById("position")!.textContent = `${place}${rated} of ${current.options.length} rated`;
   next.textContent = !following ? "Next" : isLooseEnds(following) && isLooseEnds(current) ? "More loose ends" : `Next: ${following.title}`;
   next.disabled = !following;
   finish.disabled = !isReady(answers);
@@ -489,7 +517,8 @@ function ratingRow(s: Statement): HTMLElement {
 }
 
 function viewButton(v: View, label: string): HTMLElement {
-  const button = h("button", { class: view === v ? "active" : "" }, label);
+  const button = h("button", {}, label);
+  if (view === v) button.setAttribute("aria-current", "page");
   button.onclick = () => go(v);
   return button;
 }
@@ -558,18 +587,31 @@ function render(): void {
   if (view === "quiz") updateQuiz();
 }
 
+let usesPointer = false; // a mouse click leaves the focus on a row that is done
 document.addEventListener("keydown", (e) => {
   if (view !== "quiz" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement) && fillOf(current) === "full") {
     document.querySelector<HTMLElement>(".row .primary")?.click();
     return;
   }
-  // 1 to 5 rates the first statement without a rating.
-  const open = current.options.find((o) => !(o.id in answers));
-  if (open && /^[1-5]$/.test(e.key)) {
-    document.querySelector<HTMLInputElement>(`input[name="${open.id}"][value="${Number(e.key) - 1}"]`)?.click();
+  if (!/^[1-5]$/.test(e.key)) {
+    usesPointer = false;
+    return;
   }
+  // 1 to 5 rates the statement chosen by keyboard, or else the first one without a rating.
+  const focused = usesPointer ? undefined : current.options.find((o) => o.id === (e.target as HTMLInputElement).name);
+  const target = focused ?? current.options.find((o) => !(o.id in answers));
+  if (!target) return;
+  const value = Number(e.key) - 1;
+  const inputOf = (s: Statement, v: number) => document.querySelector<HTMLInputElement>(`input[name="${s.id}"][value="${v}"]`)!;
+  if (answers[target.id] !== value) inputOf(target, value).click();
+  if (!focused) return;
+  // Go on to the next statement without a rating.
+  const following = current.options.slice(current.options.indexOf(target) + 1).find((o) => !(o.id in answers));
+  (following ? inputOf(following, 0) : inputOf(target, value)).focus();
 });
+
+addEventListener("pointerdown", () => (usesPointer = true));
 
 addEventListener("hashchange", openLink);
 for (const query of [narrow, phone]) {
