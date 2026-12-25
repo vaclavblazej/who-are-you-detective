@@ -1,6 +1,8 @@
-# Disco Questionnaire
+# Who Are You, Detective?
 
-A one-page quiz that works out your Disco Elysium attributes and skills.
+An unofficial Disco Elysium skill quiz on one page. It works out your attributes, skills and archetype.
+
+Try it: https://vaclavblazej.github.io/who-are-you-detective/
 TypeScript, no framework, no backend.
 
 <a href="https://0rwx.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="public/ai-x-dark.svg"><img src="public/ai-x-light.svg" alt="AI:X" width="64" height="64"></picture></a>
