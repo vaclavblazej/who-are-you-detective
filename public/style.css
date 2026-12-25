@@ -192,6 +192,8 @@ main:has(.sheet) {
 .home { display: grid; grid-template-columns: minmax(0, 42rem) minmax(0, 24rem); justify-content: space-between; align-items: center; gap: 2.5rem; }
 .home a { color: inherit; }
 .home p, .intro p { margin: 0 0 1.1rem; font-size: 1.15rem; line-height: 1.5; }
+.legend { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; margin: 0 0 1.1rem; padding: 0; list-style: none; text-align: center; font: 500 0.95rem var(--ui); color: var(--muted); }
+.legend b { display: block; margin-bottom: 0.25rem; padding: 0.2rem 0; font-size: 1.2rem; color: var(--fg); background: rgb(0 0 0 / 0.35); border: 1px solid var(--line); }
 .faces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .faces img { display: block; width: 100%; aspect-ratio: 18 / 25; object-fit: cover; }
 .intro { margin: 0 0 1.2rem; }
