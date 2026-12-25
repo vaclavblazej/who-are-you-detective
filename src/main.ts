@@ -1,5 +1,5 @@
 import { ATTRIBUTES, SKILLS, attributeById, fullImageUrl, imageUrl, skillById, type Skill } from "./skills.js";
-import { FOLLOW_UPS, QUESTIONS, STATEMENTS, STRONG_LINK, type Question, type Statement } from "./questions.js";
+import { CONFIRMATION, FOLLOW_UPS, QUESTIONS, STATEMENTS, STRONG_LINK, type Question, type Statement } from "./questions.js";
 import {
   averageRating, certainties, computeResult, credit, followUps, isReady, overallCertainty, reasons, SCALE, SURE,
   type Answers, type Result,
@@ -23,9 +23,9 @@ let current = QUESTIONS[0];
 let hasPrevious = false; // the browser history entry before this one is the previous question
 let selected: string | null = null;
 let notice = "";
-// Opening the page with ?insight unlocks insight early.
-if (new URLSearchParams(location.search).has("insight")) localStorage.setItem(INSIGHT_KEY, "on");
 let insight = localStorage.getItem(INSIGHT_KEY) === "on";
+// Insight would give away what the statements test, so it opens for good once the quiz was finished.
+const isUnlocked = (): boolean => localStorage.getItem(INSIGHT_KEY) !== null;
 
 function load(): Answers {
   try {
@@ -60,11 +60,14 @@ function looseEnds(): Question {
   return {
     id: "loose-ends",
     title: "Loose ends",
-    text: "Some of your answers point in different directions. These questions are only about what is still unclear.",
+    text: "A few last statements to make your result clearer.",
     options: open.length ? open : FOLLOW_UPS.filter((s) => s.id in answers),
   };
 }
 
+// The confirmation is optional and opens after all situations are filled.
+const situations = (): Question[] => (isReady(answers) ? [...QUESTIONS, ...CONFIRMATION] : QUESTIONS);
+const isConfirmation = (q: Question): boolean => CONFIRMATION.includes(q);
 const isLooseEnds = (q: Question): boolean => q.id === "loose-ends";
 
 // What a browser history entry holds, so that Back and Forward work.
@@ -97,7 +100,7 @@ function restore(place: Place | null): boolean {
   if (!place?.view) return false;
   const options = STATEMENTS.filter((s) => place.options.includes(s.id));
   const isOld = place.question === "loose-ends" && (!isReady(answers) || !options.length);
-  const question = place.question === "loose-ends" ? { ...looseEnds(), options } : QUESTIONS.find((q) => q.id === place.question);
+  const question = place.question === "loose-ends" ? { ...looseEnds(), options } : situations().find((q) => q.id === place.question);
   view = "home"; // suggestion() looks at all situations when no question is open
   current = (isOld ? suggestion() : question) ?? QUESTIONS[0];
   view = place.view;
@@ -147,7 +150,6 @@ function switchTo(next: Answers): void {
 
 function restart(): void {
   switchTo({});
-  // Insight would give away what the statements test.
   if (insight) {
     insight = false;
     localStorage.setItem(INSIGHT_KEY, "off");
@@ -416,13 +418,19 @@ function sheet(result?: Result): HTMLElement {
 
 // Leads back to the questions, from the result or the home page.
 function quizButton(): HTMLElement {
-  const button = h("button", {}, suggestion() ? "Improve certainty" : "Change answers");
+  const button = h("button", {}, suggestion() ? (CONFIRMATION.some((q) => fillOf(q) !== "full") && isReady(answers) ? "Confirm result" : "Improve certainty") : "Change answers");
   button.onclick = () => go("quiz");
   return button;
 }
 
 // Three portraits per attribute, one attribute per column.
 const FACES = [0, 1, 2].flatMap((i) => ATTRIBUTES.map((a) => SKILLS.filter((s) => s.attribute === a.id)[2 * i]));
+
+const PROMISES = [
+  ["Free and open source.", "No ads, no account, no bullshit."],
+  ["No tracking.", "All data stays in your browser. Your answers leave it only if you share a link yourself."],
+  ["For fun, not science.", "The author decided by hand which statement counts for which skill. The result tells you how sure it is, and why."],
+];
 
 function renderHome(): Node[] {
   const started = Object.keys(answers).length > 0;
@@ -433,7 +441,7 @@ function renderHome(): Node[] {
     h("h1", { class: "plate" }, "Who are you, detective?"),
     h("p", {}, "Which voices in your head are the loudest? This quiz turns your answers into a character from the game Disco Elysium: four attributes, 24 skills and an archetype. You don't need to know the game."),
     h("p", {}, `${QUESTIONS.length} situations, ${QUESTIONS[0].options.length} statements each. Imagine yourself in the situation and rate how well each statement fits you.`),
-    h("p", {}, "Then you get your result. If some answers disagree, a few pointed questions can settle what is still unclear. You can pause at any time."),
+    h("p", {}, "Then you get your result. If you like, you can confirm it with three more situations, and settle what is still unclear. You can pause at any time."),
     start,
   ];
   if (ready) children.push(quizButton());
@@ -442,6 +450,7 @@ function renderHome(): Node[] {
     reset.onclick = restart;
     children.push(reset);
   }
+  children.push(h("ul", { class: "promises" }, ...PROMISES.map(([title, text]) => h("li", {}, h("b", {}, title), ` ${text}`))));
   return [
     h("section", { class: "home" }, h("div", { class: "home-text" }, ...children), h("div", { class: "faces" }, ...FACES.map(portrait))),
     ...takesSection(),
@@ -471,10 +480,11 @@ function fillOf(q: Question): Fill {
   return rated === 0 ? "empty" : rated < q.options.length ? "partial" : "full";
 }
 
-// The next unfinished situation, then the loose ends.
+// The next unfinished situation, then the confirmation, then the loose ends.
 function suggestion(): Question | undefined {
-  const start = view === "quiz" ? QUESTIONS.indexOf(current) + 1 : 0;
-  const open = [...QUESTIONS.slice(start), ...QUESTIONS.slice(0, start)].find((q) => fillOf(q) !== "full" && (view !== "quiz" || q !== current));
+  const all = situations();
+  const start = view === "quiz" ? all.indexOf(current) + 1 : 0;
+  const open = [...all.slice(start), ...all.slice(0, start)].find((q) => fillOf(q) !== "full" && (view !== "quiz" || q !== current));
   if (open) return open;
   if (!isReady(answers)) return undefined;
   if (view === "quiz" && isLooseEnds(current) && fillOf(current) !== "full") return undefined;
@@ -483,7 +493,7 @@ function suggestion(): Question | undefined {
 
 // With nothing left to fill, Next still steps through the situations.
 const nextQuestion = (): Question | undefined =>
-  suggestion() ?? (isLooseEnds(current) ? undefined : QUESTIONS[QUESTIONS.indexOf(current) + 1]);
+  suggestion() ?? (isLooseEnds(current) ? undefined : situations()[situations().indexOf(current) + 1]);
 
 function visit(q: Question, canReturn = view === "quiz"): void {
   if (view === "quiz" && q === current) return;
@@ -496,7 +506,7 @@ function visit(q: Question, canReturn = view === "quiz"): void {
 
 function renderQuiz(): Node[] {
   const q = current;
-  const previous = QUESTIONS[QUESTIONS.indexOf(q) - 1];
+  const previous = situations()[situations().indexOf(q) - 1];
   const back = h("button", { disabled: !hasPrevious && !previous }, "Back");
   back.onclick = () => {
     if (hasPrevious) history.back();
@@ -510,11 +520,12 @@ function renderQuiz(): Node[] {
   return [h("section", { class: "quiz" },
     h("h1", { class: "plate" }, q.title),
     h("p", { id: "position" }),
+    ...(isConfirmation(q) ? [h("p", { class: "muted" }, "This part is optional. It checks your result with new situations. You can skip it at any time.")] : []),
     h("p", { class: "question" }, q.text),
     ...(insight ? [insightIntro()] : []),
     h("div", { class: "scale-row" },
       h("span", { class: "muted" }, "Choose a rating again to clear it.", h("span", { class: "keys" }, " Keys 1 to 5 work too.")),
-      h("div", { class: "scale-head" }, ...(isLooseEnds(q) ? ["No", "Yes"] : [SCALE[0], SCALE[SCALE.length - 1]]).map((x) => h("span", {}, x))),
+      h("div", { class: "scale-head" }, ...[SCALE[0], SCALE[SCALE.length - 1]].map((x) => h("span", {}, x))),
     ),
     ...q.options.map((o) => ratingRow(o)),
     h("div", { class: "row" }, back, next, finish),
@@ -528,11 +539,15 @@ function updateQuiz(): void {
   const finish = document.getElementById("finish") as HTMLButtonElement;
   const following = nextQuestion();
   const rated = current.options.filter((o) => o.id in answers).length;
-  const place = isLooseEnds(current) ? "" : `Situation ${QUESTIONS.indexOf(current) + 1} of ${QUESTIONS.length} · `;
+  const place = isLooseEnds(current) ? "" :
+    isConfirmation(current) ? `Confirmation ${CONFIRMATION.indexOf(current) + 1} of ${CONFIRMATION.length} · ` :
+    `Situation ${QUESTIONS.indexOf(current) + 1} of ${QUESTIONS.length} · `;
   document.getElementById("position")!.textContent = `${place}${rated} of ${current.options.length} rated`;
-  next.textContent = !following ? "Next" : isLooseEnds(following) && isLooseEnds(current) ? "More loose ends" : `Next: ${following.title}`;
+  next.textContent = !following ? "Next" : isLooseEnds(following) && isLooseEnds(current) ? "More loose ends" :
+    isConfirmation(following) && !isConfirmation(current) ? "Confirm with 3 more situations" : `Next: ${following.title}`;
   next.disabled = !following;
   finish.disabled = !isReady(answers);
+  finish.textContent = isConfirmation(current) && fillOf(current) !== "full" ? "Skip to result" : "See result";
   next.classList.toggle("primary", !!useful);
   finish.classList.toggle("primary", !useful);
   updateInsight();
@@ -540,7 +555,7 @@ function updateQuiz(): void {
 
 function insightIntro(): HTMLElement {
   return h("div", { class: "insight" },
-    h("p", {}, "Every answer is a hint about several skills. ▲ means that agreeing speaks for the skill, ▼ that it speaks against it. Two marks mean a strong effect, one a small effect. Ratings below your own average turn this around."),
+    h("p", {}, "Every answer is a hint about several skills. ▲ means that agreeing speaks for the skill, ▼ that it speaks against it. Two marks mean a strong effect, one a small effect. If a statement needs all its skills, the weakest one counts most. Ratings below your own average turn this around."),
     h("p", { id: "average" }, averageText()),
   );
 }
@@ -561,15 +576,14 @@ function skillTags(s: Statement): HTMLElement {
     tag.style.setProperty("--attr", attributeById.get(skill.attribute)!.color);
     return tag;
   });
-  return h("small", { class: "tests" }, ...tags);
+  return h("small", { class: "tests" }, ...tags, ...(s.needsAll ? ["needs all of these"] : []));
 }
 
 function rate(id: string, value: number | undefined): void {
   if (value === undefined) delete answers[id];
   else answers[id] = value;
   save();
-  const finished = isReady(answers) && !followUps(answers).length;
-  if (finished && localStorage.getItem(INSIGHT_KEY) === null) localStorage.setItem(INSIGHT_KEY, "off");
+  if (isReady(answers) && !isUnlocked()) localStorage.setItem(INSIGHT_KEY, "off");
   renderNav();
   updateQuiz();
 }
@@ -598,10 +612,10 @@ function viewButton(v: View, label: string): HTMLElement {
 
 function stepButtons(): HTMLElement {
   const steps = h("div", { class: "steps", role: "group", ariaLabel: "Questions" });
-  QUESTIONS.forEach((q, i) => {
+  situations().forEach((q, i) => {
     const fill = fillOf(q);
-    const label = `${q.title}, ${FILL_LABELS[fill]}`;
-    const step = h("button", { class: fill, title: label, ariaLabel: `${i + 1}: ${label}` }, String(i + 1));
+    const label = `${q.title}, ${FILL_LABELS[fill]}${isConfirmation(q) ? ", optional" : ""}`;
+    const step = h("button", { class: fill + (isConfirmation(q) ? " optional" : ""), title: label, ariaLabel: `${i + 1}: ${label}` }, String(i + 1));
     if (view === "quiz" && q === current) step.setAttribute("aria-current", "step");
     step.onclick = () => visit(q);
     steps.append(step);
@@ -624,7 +638,7 @@ function renderNav(): void {
   const fill = h("div", { class: "progress-fill" });
   fill.style.width = value;
   const right = h("div", { class: "nav-side" }, viewButton("skills", "Skills"));
-  if (localStorage.getItem(INSIGHT_KEY) !== null) right.append(insightToggle());
+  right.append(insightToggle());
   nav.replaceChildren(
     h("div", { class: "nav-side" },
       h("span", { class: "certainty", title: "How well your ratings pin down each skill" }, `Certainty ${value}`),
@@ -636,8 +650,10 @@ function renderNav(): void {
 }
 
 function insightToggle(): HTMLElement {
-  const toggle =h("button", { id: "insight", title: "Show what each statement tests and how it changes your result", ariaPressed: String(insight) },
-    `Insight: ${insight ? "on" : "off"}`);
+  const isOpen = isUnlocked();
+  const title = isOpen ? "Show what each statement tests and how it changes your result" : "Finish the quiz once to unlock this";
+  const label = isOpen ? (insight ? "on" : "off") : "locked";
+  const toggle = h("button", { id: "insight", title, disabled: !isOpen, ariaPressed: String(insight) }, `Insight: ${label}`);
   toggle.onclick = () => {
     insight = !insight;
     localStorage.setItem(INSIGHT_KEY, insight ? "on" : "off");

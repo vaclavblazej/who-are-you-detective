@@ -1,7 +1,7 @@
 import { STATEMENTS } from "./questions.js";
 import type { Answers } from "./scoring.js";
 
-export const VERSION = 4; // raise when statements change meaning or order
+export const VERSION = 5; // raise when statements change meaning or order
 
 const BASE = 6; // no rating, or 1 to 5
 const PREFIX = `#take=${VERSION}.`;

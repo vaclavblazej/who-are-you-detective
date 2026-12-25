@@ -15,9 +15,10 @@ Set `BUILD_DIR` to build somewhere else.
 
 ## How it works
 
-Six situations have eight statements each. They describe plain behaviour, and each one is linked to several skills, up or down, so there is no obvious way to max a skill. The link strengths are judgement calls, not measured data.
+Six situations have eight statements each. Three more situations are an optional confirmation. The statements describe plain behaviour, and most are linked to several skills, up or down, so there is no obvious way to max a skill. Each skill is the main one of two statements, and of one more in the confirmation. The link strengths are judgement calls, not measured data.
 
 - Every answer is a fuzzy hint. A small probability model turns all answers into a level and a certainty for each skill.
+- Some statements need all their skills (`NEEDS_ALL`). There the weakest skill limits the rating, so the equations are solved in a few rounds.
 - Answers that disagree about a skill lower its certainty. Uncertain skills get pointed questions on the "Loose ends" page (the `?` step). All others stay hidden.
 - Points are limited. The average level of a row sets its attribute, and the four attributes add up to 12. The lowest skill in a row equals the attribute, and the skills above it share a fixed bonus budget. The main skill picks the archetype, but only if its whole row is the strongest one and the attributes are close enough to the archetype's build in the game. Otherwise the result is "Your own mix".
 - Each skill shows a likely range, and the result says when the lead of the main skill is too small to be sure. The "Why" list says which skills explain each rating.
@@ -26,7 +27,7 @@ Six situations have eight statements each. They describe plain behaviour, and ea
 
 ## Insight
 
-The "Insight" button in the header shows which skills each statement is linked to. Knowing that can bias the answers, so the button appears only when all situations are filled and no loose ends are left. To unlock it early, open the page with `?insight`.
+The "Insight" button in the header shows which skills each statement is linked to. Knowing that can bias the answers, so the button stays locked until somebody has filled all six situations once in this browser. After that it works at any point, also on new takes. A new take starts with it switched off.
 
 ## Takes and links
 
@@ -34,7 +35,7 @@ The "Insight" button in the header shows which skills each statement is linked t
 
 ## Add content
 
-- Questions: `src/questions.ts`. Situations are in `QUESTIONS`, pointed questions in `FOLLOW_UPS`. Give each statement its links, from -1 to 1: about 0.7 for a strong effect, 0.2 to 0.4 for a small one, negative when it speaks against the skill. The page shows strong and small effects differently. If you change what a statement means, or add, remove or reorder statements, raise `VERSION` (`src/share.ts`). Old ratings, takes and links are then dropped, because they are stored by position.
+- Questions: `src/questions.ts`. Situations are in `QUESTIONS`, the optional ones in `CONFIRMATION`, pointed statements in `FOLLOW_UPS`. Give each statement its links, from -1 to 1: about 0.7 for a strong effect, 0.2 to 0.4 for a small one, negative when it speaks against the skill. The page shows strong and small effects differently. If you change what a statement means, or add, remove or reorder statements, raise `VERSION` (`src/share.ts`). Old ratings, takes and links are then dropped, because they are stored by position.
 - Skill pictures: put `public/img/<skill-id>.webp` (ids are in `src/skills.ts`). Tiles without a picture show a plain colour.
 
 ## Deploy

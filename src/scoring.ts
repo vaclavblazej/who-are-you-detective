@@ -38,6 +38,8 @@ const average = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b
  * Answers that disagree about a skill make that skill less certain.
  */
 const NOISE = 0.5;
+// Rounds of solving when some statements need all their skills.
+const ROUNDS = 6;
 // Smaller shares of a rating are not worth mentioning.
 const MIN_SHARE = 0.1;
 // Prior for the spread of one person's ratings, worth this many ratings.
@@ -58,6 +60,19 @@ const VECTORS = new Map(STATEMENTS.map((s) => [s.id, toVector(s.links)]));
 
 const dot = (a: number[], b: number[]): number => a.reduce((sum, x, i) => sum + x * b[i], 0);
 const times = (m: number[][], v: number[]): number[] => m.map((row) => dot(row, v));
+
+// When a statement needs all its skills, the weakest one counts most. How strongly depends on the size of the gap.
+const LIMIT = 2;
+function vectorOf(s: Statement, mean: number[]): number[] {
+  const v = VECTORS.get(s.id)!;
+  if (!s.needsAll) return v;
+  const skills = Object.keys(s.links).map((id) => indexOf.get(id)!);
+  const weights = skills.map((i) => Math.exp(-LIMIT * mean[i]));
+  const share = skills.length / weights.reduce((a, b) => a + b, 0);
+  const out = [...v];
+  skills.forEach((i, k) => (out[i] = v[i] * weights[k] * share));
+  return out;
+}
 
 interface Belief {
   mean: number[];
@@ -88,17 +103,26 @@ function estimate(answers: Answers): Estimate {
 }
 
 function solve(answers: Answers): Estimate {
-  const rated = STATEMENTS.filter((s) => s.id in answers).map((s) => ({ v: VECTORS.get(s.id)!, rating: answers[s.id] }));
+  const rated = STATEMENTS.filter((s) => s.id in answers).map((s) => ({ s, v: VECTORS.get(s.id)!, rating: answers[s.id] }));
   const middle = (SCALE.length - 1) / 2;
   const mean = average(rated.map((r) => r.rating));
   const squares = rated.reduce((sum, r) => sum + (r.rating - mean) ** 2, 0);
   const spread = Math.sqrt((SPREAD_WEIGHT * SPREAD ** 2 + squares) / (SPREAD_WEIGHT + rated.length));
 
-  let belief: Belief = {
+  const learn = (): Belief => rated.reduce((b, { v, rating }) => observe(b, v, (rating - middle) / spread), {
     mean: new Array<number>(SIZE).fill(0),
     cov: Array.from({ length: SIZE }, (_, i) => Array.from({ length: SIZE }, (_, j) => (i === j ? 1 : 0))),
-  };
-  for (const { v, rating } of rated) belief = observe(belief, v, (rating - middle) / spread);
+  } as Belief);
+  let belief = learn();
+  // Which skill is the weakest depends on the solution, so solve again with the levels found so far.
+  if (rated.some(({ s }) => s.needsAll)) {
+    let guess = belief.mean;
+    for (let i = 0; i < ROUNDS; i++) {
+      for (const r of rated) r.v = vectorOf(r.s, guess);
+      belief = learn();
+      guess = guess.map((x, k) => (x + belief.mean[k]) / 2);
+    }
+  }
 
   // How badly each rating fits the final picture; about 1 is normal.
   const misfits = rated.map(({ v, rating }) => {
@@ -244,7 +268,8 @@ export function credit(answers: Answers, statement: Statement): Credit | undefin
   const { mean } = estimate(answers);
   const side = Math.sign(answers[statement.id] - averageRating(answers));
   if (Math.abs(answers[statement.id] - averageRating(answers)) < 0.5) return undefined;
-  const shares = Object.entries(statement.links).map(([id, link]) => ({ id, share: side * link * mean[indexOf.get(id)!] }));
+  const v = vectorOf(statement, mean);
+  const shares = Object.keys(statement.links).map((id) => ({ id, share: side * v[indexOf.get(id)!] * mean[indexOf.get(id)!] }));
   const most = Math.max(...shares.map((x) => x.share));
   return {
     because: shares.filter((x) => x.share > MIN_SHARE && x.share >= most / 2).map((x) => x.id),
@@ -254,9 +279,10 @@ export function credit(answers: Answers, statement: Statement): Credit | undefin
 
 // The most telling answers for a skill, those that speak for it first.
 export function reasons(answers: Answers, skill: string, count = 4): Reason[] {
-  const mean = averageRating(answers);
+  const usual = averageRating(answers);
+  const { mean } = estimate(answers);
   return STATEMENTS.filter((s) => s.id in answers && skill in s.links)
-    .map((s) => ({ statement: s, rating: answers[s.id], effect: s.links[skill] * (answers[s.id] - mean) }))
+    .map((s) => ({ statement: s, rating: answers[s.id], effect: vectorOf(s, mean)[indexOf.get(skill)!] * (answers[s.id] - usual) }))
     .sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect))
     .slice(0, count)
     .sort((a, b) => b.effect - a.effect);
