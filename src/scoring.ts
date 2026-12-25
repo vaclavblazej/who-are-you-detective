@@ -12,6 +12,8 @@ export interface Result {
   main?: string; // id of the strongest skill; missing when no skill stands out
   archetype: Archetype;
   levels: Record<string, number>; // estimate per skill: 0 is typical, 1 is clearly high
+  ranges: Record<string, [number, number]>; // likely lowest and highest points per skill
+  rivals: string[]; // skills so close to the main skill that either could be the strongest
 }
 
 // Character-creation rules: each attribute 1..6, 12 points in total.
@@ -36,6 +38,8 @@ const average = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b
  * Answers that disagree about a skill make that skill less certain.
  */
 const NOISE = 0.5;
+// Smaller shares of a rating are not worth mentioning.
+const MIN_SHARE = 0.1;
 // Prior for the spread of one person's ratings, worth this many ratings.
 const SPREAD = 1.2;
 const SPREAD_WEIGHT = 6;
@@ -179,11 +183,28 @@ function roundKeepingTotal(xs: number[]): number[] {
   return out;
 }
 
+export function computeResult(answers: Answers): Result {
+  const levels = skillLevels(answers);
+  const { scale, ...points } = distribute(levels);
+  const { skills, main } = points;
+  const { cov, conflict } = estimate(answers);
+  // The uncertainty of a level, or of the distance between two levels, in points.
+  const error = (i: number, j?: number) => {
+    const own = cov[i][i] * conflict[i];
+    return scale * Math.sqrt(j === undefined ? own : Math.max(0, own + cov[j][j] * conflict[j] - 2 * cov[i][j]));
+  };
+  const ranges = Object.fromEntries(SKILLS.map(({ id }, i): [string, [number, number]] =>
+    [id, [Math.max(ATTR_MIN, Math.round(skills[id] - error(i))), Math.round(skills[id] + error(i))]]));
+  const rivals = !main ? [] : SKILLS.map((s) => s.id)
+    .filter((id) => id !== main && skills[main] - skills[id] < error(indexOf.get(main)!, indexOf.get(id)!))
+    .sort((a, b) => skills[b] - skills[a] || levels[b] - levels[a]);
+  return { ...points, levels, ranges, rivals };
+}
+
 // The answers give each skill a level. The average of a row sets its attribute. The bonus is how far a
 // skill lies above the lowest one in its row, so the lowest skill equals the attribute.
 // One scale for all skills makes the bonuses use up their budget, and one shift makes the attributes add up to 12.
-export function computeResult(answers: Answers): Result {
-  const levels = skillLevels(answers);
+export function distribute(levels: Record<string, number>): Omit<Result, "levels" | "ranges" | "rivals"> & { scale: number } {
   const rows = ATTRIBUTES.map((a) => SKILLS.filter((s) => s.attribute === a.id).map((s) => s.id));
   const lowest = rows.map((row) => Math.min(...row.map((id) => levels[id])));
   const above = rows.flatMap((row, i) => row.map((id) => levels[id] - lowest[i]));
@@ -201,7 +222,7 @@ export function computeResult(answers: Answers): Result {
   // Ties go to the skill with the higher level.
   const top = SKILLS.reduce((a, b) => ((skills[b.id] - skills[a.id] || levels[b.id] - levels[a.id]) > 0 ? b : a)).id;
   const main = skills[top] - average(Object.values(skills)) >= STANDS_OUT ? top : undefined;
-  return { attributes, skills, main, archetype: findArchetype(attributes, SKILLS.find((s) => s.id === main)?.attribute), levels };
+  return { attributes, skills, main, archetype: findArchetype(attributes, SKILLS.find((s) => s.id === main)?.attribute), scale };
 }
 
 // A result needs all situations. Follow-ups are optional.
@@ -211,6 +232,24 @@ export interface Reason {
   statement: Statement;
   rating: number;
   effect: number; // positive when the rating speaks for the skill
+}
+
+export interface Credit {
+  because: string[]; // skills whose level explains the rating
+  despite: string[]; // skills whose level points the other way
+}
+
+// Which skills explain that a rating is above or below the person's usual one. Undefined when it is about usual.
+export function credit(answers: Answers, statement: Statement): Credit | undefined {
+  const { mean } = estimate(answers);
+  const side = Math.sign(answers[statement.id] - averageRating(answers));
+  if (Math.abs(answers[statement.id] - averageRating(answers)) < 0.5) return undefined;
+  const shares = Object.entries(statement.links).map(([id, link]) => ({ id, share: side * link * mean[indexOf.get(id)!] }));
+  const most = Math.max(...shares.map((x) => x.share));
+  return {
+    because: shares.filter((x) => x.share > MIN_SHARE && x.share >= most / 2).map((x) => x.id),
+    despite: shares.filter((x) => x.share < -MIN_SHARE).map((x) => x.id),
+  };
 }
 
 // The most telling answers for a skill, those that speak for it first.

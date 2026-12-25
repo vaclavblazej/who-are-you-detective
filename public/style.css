@@ -157,6 +157,7 @@ main:has(.sheet) {
   font: 700 max(0.8rem, 14cqw)/1.35 var(--ui); color: #000;
 }
 .crowned { container-type: inline-size; position: relative; }
+.total span { display: block; margin-top: 0.2rem; text-transform: none; font-size: 0.9rem; }
 .main-note { font: 700 0.95rem var(--ui); text-transform: uppercase; color: var(--fg); }
 
 .panel { position: sticky; top: 4rem; padding: 0.7rem; background: rgb(0 0 0 / 0.4); border: 1px solid var(--line); }

@@ -1,7 +1,7 @@
 import { ATTRIBUTES, SKILLS, attributeById, fullImageUrl, imageUrl, skillById, type Skill } from "./skills.js";
 import { FOLLOW_UPS, QUESTIONS, STATEMENTS, STRONG_LINK, type Question, type Statement } from "./questions.js";
 import {
-  averageRating, certainties, computeResult, followUps, isReady, overallCertainty, reasons, SCALE, SURE,
+  averageRating, certainties, computeResult, credit, followUps, isReady, overallCertainty, reasons, SCALE, SURE,
   type Answers, type Result,
 } from "./scoring.js";
 import { decode, decodeLink, encode, isTakeLink, takeLink, VERSION } from "./share.js";
@@ -281,6 +281,26 @@ function grid(result?: Result): HTMLElement {
   return g;
 }
 
+function rangeText(result: Result, skill: string): string {
+  const [low, high] = result.ranges[skill];
+  return low === high ? String(low) : `${low}–${high}`;
+}
+
+const listNames = (ids: string[]): string => new Intl.ListFormat("en").format(ids.map((id) => skillById.get(id)!.name));
+
+// Says which of the linked skills got the credit for a rating.
+function creditNote(statement: Statement): Node[] {
+  const found = credit(answers, statement);
+  if (!found) return [];
+  const { levels } = computeResult(answers);
+  const name = (id: string) => `${levels[id] > 0 ? "high" : "low"} ${skillById.get(id)!.name}`;
+  const list = (ids: string[]) => new Intl.ListFormat("en").format(ids.map(name));
+  const { because, despite } = found;
+  if (!because.length) return [h("small", {}, "Doesn't fit your other answers well.")];
+  if (Object.keys(statement.links).length < 2) return [];
+  return [h("small", {}, `Explained by ${list(because)}${despite.length ? `, despite ${list(despite)}` : ""}.`)];
+}
+
 // The effect is the strength of the link times the distance of the rating from the average.
 function describeEffect(effect: number, name: string): string {
   const size = Math.abs(effect);
@@ -301,14 +321,14 @@ function detail(s: Skill, result?: Result): HTMLElement {
         "div",
         { class: "sums" },
         h("div", {}, h("div", {}, `${attr.name}: ${base}`), h("div", {}, `Bonus: +${total - base}`)),
-        h("div", { class: "total" }, "Total", h("b", {}, String(total))),
+        h("div", { class: "total" }, "Total", h("b", {}, String(total)), h("span", { title: "The true value should be in this range about three times out of four" }, `Likely ${rangeText(result, s.id)}`)),
       ),
     );
     const list = h("ul", { class: "reasons" });
     for (const { statement, rating, effect } of reasons(answers, s.id, insight ? Infinity : undefined)) {
       const effectText = describeEffect(effect, s.name);
       list.append(
-        h("li", {}, h("b", {}, String(rating + 1)), h("div", {}, statement.text, h("small", { class: "push" }, effectText))),
+        h("li", {}, h("b", {}, String(rating + 1)), h("div", {}, statement.text, h("small", { class: "push" }, effectText), ...creditNote(statement))),
       );
     }
     if (insight) text.append(calculation(s, result));
@@ -337,6 +357,7 @@ function calculation(s: Skill, result: Result): HTMLElement {
     h("p", {}, bonus),
     h("p", {}, "The points are limited: the four attributes always add up to 12, and the bonuses share a fixed budget."),
     h("p", {}, `Certainty for ${s.name}: ${percent(certainties(answers)[s.id])}. Answers that disagree lower it.`),
+    h("p", {}, "The likely range should hold the true value about three times out of four, if the links between statements and skills are right."),
   );
 }
 
@@ -347,6 +368,10 @@ function mainSkillNote(result: Result): Node[] {
   if (!result.main) return [h("p", {}, "No skill stands out. Your answers are very even, so try using more of the scale.")];
   const top = [...SKILLS].sort((x, y) => result.skills[y.id] - result.skills[x.id] || result.levels[y.id] - result.levels[x.id]);
   const strongest = h("p", {}, `Your strongest skills: ${top.slice(0, 3).map((s) => s.name).join(", ")}.`);
+  if (result.rivals.length) {
+    const close = result.rivals.length > 2 ? "several others are" : `${listNames(result.rivals)} ${result.rivals.length > 1 ? "are" : "is"}`;
+    strongest.append(` The lead of ${skillById.get(result.main)!.name} is small: ${close} about as strong.`);
+  }
   if (isSure(result.main)) return [strongest];
   const canSettle = followUps(answers).some((s) => result.main! in s.links);
   const doubt = `Your main skill, ${skillById.get(result.main)!.name}, is still uncertain, because your answers about it disagree or say little.`;
@@ -369,7 +394,7 @@ function archetypeCard(result: Result): HTMLElement {
     pictureLink(a.source, h("img", { src: `img/archetypes/${a.id}.webp`, alt: "" })), text);
   if (result.main) {
     const main = skillById.get(result.main)!;
-    card.append(h("div", { class: "lead" }, h("p", { class: "muted" }, "Main skill"), h("div", { class: "crowned" }, portrait(main), crown(main)), h("b", {}, `${main.name} ${result.skills[main.id]}`)));
+    card.append(h("div", { class: "lead" }, h("p", { class: "muted" }, "Main skill"), h("div", { class: "crowned" }, portrait(main), crown(main)), h("b", {}, `${main.name} ${result.skills[main.id]}`), h("p", { class: "muted" }, `Likely ${rangeText(result, main.id)}`)));
   }
   return card;
 }
