@@ -3,7 +3,9 @@
 A one-page quiz that works out your Disco Elysium attributes and skills.
 TypeScript, no framework, no backend.
 
-This project is entirely vibe-coded: an AI (Claude Code) wrote the code, the statements and the scoring, directed by a human.
+<a href="https://0rwx.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="public/ai-x-dark.svg"><img src="public/ai-x-light.svg" alt="AI:X" width="64" height="64"></picture></a>
+
+This project is entirely vibe-coded: an AI (Claude Code) wrote the code, the statements and the scoring, directed by a human. In the [0rwx framework](https://0rwx.com/) that is level X, "Execute".
 
 ## Build
 
@@ -52,6 +54,8 @@ Skill portraits are from Disco Elysium, © ZA/UM, taken from [disco-elysium-skil
 The background is the game's [Steam library artwork](https://cdn.cloudflare.steamstatic.com/steam/apps/632470/library_hero.jpg), scaled down.
 
 Archetype pictures are screenshots from the same game, via the [PlayStation Blog](https://blog.playstation.com/2021/03/29/what-kind-of-detective-to-become-in-disco-elysium-the-final-cut/) and [Gamers Decide](https://gamersdecide.com/articles/best-disco-elysium-archetypes).
+
+The AI label is from the [0rwx framework](https://0rwx.com/) by Namtao Productions (CC0).
 
 The interface font is [Fira Sans Condensed](https://fonts.google.com/specimen/Fira+Sans+Condensed) (SIL Open Font License, see `public/fonts/LICENSE`).
 
