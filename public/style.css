@@ -150,13 +150,14 @@ main:has(.sheet) {
 .tile.selected { border-color: var(--paper); box-shadow: 0 0 0 2px var(--paper); }
 .tile.selected .tile-name { padding: 0.2rem 0; color: var(--ink); background: var(--paper); }
 
-.badge {
-  position: absolute; z-index: 2; top: 0; left: 0; padding: 0.15rem 0.45rem;
-  font-size: max(0.75rem, 10cqw); font-weight: 700; text-transform: uppercase; background: var(--accent);
+.crown {
+  position: absolute; z-index: 2; top: 9%; left: 50%; width: 30%; aspect-ratio: 48 / 44; transform: translateX(-50%);
+  background: url("crown.svg") center / contain no-repeat; filter: drop-shadow(0 0 4px #000);
+  display: flex; align-items: flex-end; justify-content: center;
+  font: 700 max(0.8rem, 14cqw)/1.35 var(--ui); color: #000;
 }
-.tile.main { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-.tile.main.selected { box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px var(--paper); }
-.main-note { font: 700 0.95rem var(--ui); text-transform: uppercase; color: #ee7a62; }
+.crowned { container-type: inline-size; position: relative; }
+.main-note { font: 700 0.95rem var(--ui); text-transform: uppercase; color: var(--fg); }
 
 .panel { position: sticky; top: 4rem; padding: 0.7rem; background: rgb(0 0 0 / 0.4); border: 1px solid var(--line); }
 .picture img { display: block; width: 100%; }
@@ -182,7 +183,7 @@ main:has(.sheet) {
 .archetype .blurb { font-size: 1.2rem; }
 .archetype .doubt { padding-left: 0.7rem; border-left: 3px solid var(--accent); }
 .lead { flex: none; width: 150px; text-align: center; }
-.lead img { display: block; width: 100%; aspect-ratio: 18 / 25; object-fit: cover; border: 2px solid var(--accent); }
+.lead img { display: block; width: 100%; aspect-ratio: 18 / 25; object-fit: cover; }
 .lead b { display: block; padding: 0.2rem; font: 700 1.15rem var(--ui); text-transform: uppercase; color: var(--ink); background: var(--paper); }
 
 .home { display: grid; grid-template-columns: minmax(0, 42rem) minmax(0, 24rem); justify-content: space-between; align-items: center; gap: 2.5rem; }

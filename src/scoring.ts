@@ -1,5 +1,5 @@
 import { ATTRIBUTES, SKILLS, type AttributeId } from "./skills.js";
-import { bestArchetype, type Archetype } from "./archetypes.js";
+import { findArchetype, type Archetype } from "./archetypes.js";
 import { FOLLOW_UPS, QUESTIONS, STATEMENTS, type Links, type Statement } from "./questions.js";
 
 export type Answers = Record<string, number>; // statement id -> rating, from 0
@@ -201,7 +201,7 @@ export function computeResult(answers: Answers): Result {
   // Ties go to the skill with the higher level.
   const top = SKILLS.reduce((a, b) => ((skills[b.id] - skills[a.id] || levels[b.id] - levels[a.id]) > 0 ? b : a)).id;
   const main = skills[top] - average(Object.values(skills)) >= STANDS_OUT ? top : undefined;
-  return { attributes, skills, main, archetype: bestArchetype(byAttribute(strengths)), levels };
+  return { attributes, skills, main, archetype: findArchetype(attributes, SKILLS.find((s) => s.id === main)?.attribute), levels };
 }
 
 // A result needs all situations. Follow-ups are optional.

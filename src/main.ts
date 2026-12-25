@@ -234,14 +234,19 @@ function pictureLink(href: string, img: HTMLImageElement): HTMLElement {
   return h("a", { class: "picture", href, target: "_blank", rel: "noreferrer", title, ariaLabel: title }, img);
 }
 
+// Marks the main skill as in the game. A question mark means that it is still uncertain.
+function crown(s: Skill): HTMLElement {
+  const label = isSure(s.id) ? "Main skill" : "Main skill, still uncertain";
+  return h("span", { class: "crown", role: "img", ariaLabel: label, title: label }, isSure(s.id) ? "" : "?");
+}
+
 function tile(s: Skill, result?: Result): HTMLElement {
   const isSelected = selected === s.id;
   const btn = h("button", { class: "tile" + (isSelected ? " selected" : "") }, portrait(s));
   const label = h("span", { class: "tile-label" }, h("span", { class: "tile-name" }, s.name.replace("Electro", "Electro\u00ad").replace("Conceptual", "Conceptual\u00ad")));
   if (result) {
     if (result.main === s.id) {
-      btn.classList.add("main");
-      btn.append(h("span", { class: "badge" }, isSure(s.id) ? "Main skill" : "Main skill?"));
+      btn.append(crown(s));
     }
     label.append(h("span", { class: "tile-value" }, String(result.skills[s.id])));
   }
@@ -356,7 +361,7 @@ function archetypeCard(result: Result): HTMLElement {
     pictureLink(a.source, h("img", { src: `img/archetypes/${a.id}.webp`, alt: "" })), text);
   if (result.main) {
     const main = skillById.get(result.main)!;
-    card.append(h("div", { class: "lead" }, h("p", { class: "muted" }, "Main skill"), portrait(main), h("b", {}, `${main.name} ${result.skills[main.id]}`)));
+    card.append(h("div", { class: "lead" }, h("p", { class: "muted" }, "Main skill"), h("div", { class: "crowned" }, portrait(main), crown(main)), h("b", {}, `${main.name} ${result.skills[main.id]}`)));
   }
   return card;
 }

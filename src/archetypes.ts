@@ -52,17 +52,27 @@ const MIXES: Record<string, string> = {
   "physique motorics": "You are at home in your body. You are tough and quick, and you learn best by doing.",
 };
 
-// An archetype fits only if its main attribute is the strongest, or this close to it.
-const MARGIN = 0.1;
+const BALANCED = "You are balanced. No side of you clearly leads, so your single skills say more about you.";
 
-// Works on the average skill level per attribute, so a single weak skill can't decide it.
-export function bestArchetype(strengths: Record<AttributeId, number>): Archetype {
-  const top = Math.max(...Object.values(strengths));
-  const main = (a: Required<Archetype>) => ATTRIBUTES.reduce((x, y) => (a.build[y.id] > a.build[x.id] ? y : x)).id;
-  const fit = (a: Required<Archetype>) => ATTRIBUTES.reduce((sum, { id }) => sum + (a.build[id] - 3) * strengths[id], 0);
-  const [best] = ARCHETYPES.filter((a) => strengths[main(a)] >= top - MARGIN).sort((a, b) => fit(b) - fit(a));
-  if (best && fit(best) > 0) return best;
-  const strongest = [...ATTRIBUTES].sort((a, b) => strengths[b.id] - strengths[a.id]).slice(0, 2);
+// The group of the main skill must have at least this many points.
+const SUPPORT = 4;
+// Most points of difference to the build in the game, summed over the attributes.
+const MAX_DISTANCE = 6;
+
+// The main skill picks the archetype. It counts only if its whole group is the strongest one
+// and the attributes are not too far from the build in the game.
+export function findArchetype(attributes: Record<AttributeId, number>, mainGroup?: AttributeId): Archetype {
+  const top = Math.max(...Object.values(attributes));
+  const found = ARCHETYPES.find((a) => {
+    const group = ATTRIBUTES.reduce((x, y) => (a.build[y.id] > a.build[x.id] ? y : x)).id;
+    const distance = ATTRIBUTES.reduce((sum, { id }) => sum + Math.abs(a.build[id] - attributes[id]), 0);
+    return group === mainGroup && attributes[group] === top && top >= SUPPORT && distance <= MAX_DISTANCE;
+  });
+  if (found) return found;
+  const isBalanced = Object.values(attributes).every((x) => x === top);
+  // Ties go to the group of the main skill.
+  const rank = (id: AttributeId) => attributes[id] + (id === mainGroup ? 0.5 : 0);
+  const strongest = [...ATTRIBUTES].sort((a, b) => rank(b.id) - rank(a.id)).slice(0, 2);
   const mix = ATTRIBUTES.filter((a) => strongest.includes(a)).map((a) => a.id).join(" ");
-  return { ...CUSTOM, blurb: `${CUSTOM.blurb} ${MIXES[mix]}` };
+  return { ...CUSTOM, blurb: `${CUSTOM.blurb} ${isBalanced ? BALANCED : MIXES[mix]}` };
 }
