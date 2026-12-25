@@ -33,7 +33,7 @@ The "Insight" button in the header shows which skills each statement is linked t
 
 ## Add content
 
-- Questions: `src/questions.ts`. Situations are in `QUESTIONS`, pointed questions in `FOLLOW_UPS`. Give each statement its links, from -1 to 1. If you change what a statement means, or add, remove or reorder statements, raise `VERSION` (`src/share.ts`). Old ratings, takes and links are then dropped, because they are stored by position.
+- Questions: `src/questions.ts`. Situations are in `QUESTIONS`, pointed questions in `FOLLOW_UPS`. Give each statement its links, from -1 to 1: about 0.7 for a strong effect, 0.2 to 0.4 for a small one, negative when it speaks against the skill. The page shows strong and small effects differently. If you change what a statement means, or add, remove or reorder statements, raise `VERSION` (`src/share.ts`). Old ratings, takes and links are then dropped, because they are stored by position.
 - Skill pictures: put `public/img/<skill-id>.webp` (ids are in `src/skills.ts`). Tiles without a picture show a plain colour.
 
 ## Deploy

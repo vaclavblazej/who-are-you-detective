@@ -1,6 +1,9 @@
 // How a high rating moves each skill: 1 is a strong sign for it, a negative number a sign against it.
 export type Links = Record<string, number>;
 
+// From here on a link counts as strong, below it as small.
+export const STRONG_LINK = 0.5;
+
 export interface Statement {
   id: string;
   text: string;
@@ -49,7 +52,7 @@ export const QUESTIONS: Question[] = [
   q("moving-day", "Moving day",
     "A friend has bought an old house that stood empty for years. You and a few others spend the whole day helping them move in. There are heavy boxes, a large sofa, a narrow staircase and a lock that won't open.", [
     ["Before I carry anything, I walk through the empty house and look around.",
-      { "visual-calculus": 0.5, shivers: 0.5, conceptualization: 0.5, "esprit-de-corps": -0.2 }],
+      { "visual-calculus": 0.5, shivers: 0.5, conceptualization: 0.5 }],
     ["I carry the harder end of the sofa, walking backwards up the stairs.",
       { "physical-instrument": 0.5, "hand-eye-coordination": 0.5, "pain-threshold": 0.3 }],
     ["I keep the others going with bad jokes and the promise of pizza.",
@@ -61,9 +64,9 @@ export const QUESTIONS: Question[] = [
     ["I plan the move: which things go in first, and who carries what.",
       { "visual-calculus": 0.6, authority: 0.6 }],
     ["I work on the stuck lock until it opens, even if it takes an hour.",
-      { interfacing: 0.7, volition: 0.4, endurance: 0.2, "esprit-de-corps": -0.3 }],
+      { interfacing: 0.7, volition: 0.4, endurance: 0.2 }],
     ["I carry two boxes at once, so that I don't have to walk twice.",
-      { "physical-instrument": 0.7, "hand-eye-coordination": 0.4, logic: -0.2 }],
+      { "physical-instrument": 0.7, "hand-eye-coordination": 0.4 }],
   ]),
   q("party", "Party of strangers",
     "You are invited to a big party in a flat you have never visited. The one person you know is late, so you walk in alone. The music is loud, the rooms are full, and nobody has noticed you yet.", [
@@ -87,7 +90,7 @@ export const QUESTIONS: Question[] = [
   q("crash", "Car crash",
     "You are waiting to cross a street when two cars crash right in front of you. There is broken glass and smoke. One driver is stuck behind a jammed door. No help has arrived yet, and people around you just stare.", [
     ["First I think about what else could go wrong, like a fire or another crash.",
-      { logic: 0.5, "half-light": 0.5, encyclopedia: 0.4, "reaction-speed": -0.3 }],
+      { logic: 0.5, "half-light": 0.5, encyclopedia: 0.4 }],
     ["I stay with the trapped driver and keep talking to them.",
       { empathy: 0.5, suggestion: 0.5, composure: 0.3 }],
     ["I run to the car without thinking.",
@@ -118,7 +121,7 @@ export const QUESTIONS: Question[] = [
     ["I compare the story with things I know, like when the last train leaves.",
       { encyclopedia: 0.6, logic: 0.4 }],
     ["I don't show whether I believe them.",
-      { composure: 0.7, drama: 0.2, "half-light": -0.2 }],
+      { composure: 0.7, drama: 0.2 }],
     ["I say no, and I don't feel bad about it.",
       { "pain-threshold": 0.6, authority: 0.5, volition: 0.2, empathy: -0.5 }],
   ]),
@@ -135,23 +138,23 @@ export const QUESTIONS: Question[] = [
     ["I talk about politics and big ideas the whole way to the hotel.",
       { rhetoric: 0.7, conceptualization: 0.4 }],
     ["I throw pebbles at a street sign until I hit it.",
-      { "hand-eye-coordination": 0.7, electrochemistry: 0.2, volition: -0.2 }],
+      { "hand-eye-coordination": 0.7, electrochemistry: 0.2 }],
     ["My shoes hurt, but I keep walking and don't complain.",
       { "pain-threshold": 0.6, endurance: 0.6 }],
     ["I stop to take a photo of something that others would find boring.",
-      { conceptualization: 0.7, shivers: 0.3, perception: 0.2, "esprit-de-corps": -0.2 }],
+      { conceptualization: 0.7, shivers: 0.3, perception: 0.2 }],
   ]),
 ];
 
 // Pointed questions, two per skill. Only those about skills that are still unclear are shown.
 export const FOLLOW_UPS: Statement[] = statements("follow-up", [
   ["Does it bother you when somebody contradicts themselves?", { logic: 0.8 }],
-  ["Do you change your mind when somebody proves you wrong?", { logic: 0.7, volition: 0.2, "inland-empire": -0.4 }],
-  ["Do you remember useless facts better than people's birthdays?", { encyclopedia: 0.8, empathy: -0.2 }],
+  ["Do you change your mind when somebody proves you wrong?", { logic: 0.7, volition: 0.2 }],
+  ["Do you remember useless facts better than people's birthdays?", { encyclopedia: 0.8 }],
   ["Do you often look up one thing and end up reading for an hour?", { encyclopedia: 0.7, conceptualization: 0.2, volition: -0.2 }],
   ["Can you argue well for an opinion that you don't share?", { rhetoric: 0.7, drama: 0.4 }],
   ["Do you notice the politics behind everyday remarks?", { rhetoric: 0.8 }],
-  ["Are you good at lying?", { drama: 0.8, volition: -0.2 }],
+  ["Are you good at lying?", { drama: 0.8 }],
   ["Can you tell when somebody's laugh is fake?", { drama: 0.6, perception: 0.3, empathy: 0.3 }],
   ["Do you prefer art that is strange and original to art that is simply pretty?", { conceptualization: 0.8 }],
   ["Do everyday things give you ideas for a painting, a song or a story?", { conceptualization: 0.7, "inland-empire": 0.3 }],
@@ -167,7 +170,7 @@ export const FOLLOW_UPS: Statement[] = statements("follow-up", [
   ["Do people stop talking and listen when you speak?", { authority: 0.7, composure: 0.2 }],
   ["Would you take the blame for a teammate without being asked?", { "esprit-de-corps": 0.8 }],
   ["Can you often guess what your close friends are about to say?", { "esprit-de-corps": 0.6, empathy: 0.3 }],
-  ["Can you make people believe that your idea was their own?", { suggestion: 0.8, authority: -0.2 }],
+  ["Can you make people believe that your idea was their own?", { suggestion: 0.8 }],
   ["When somebody says no, can you often change their mind without pushing?", { suggestion: 0.7, rhetoric: 0.2 }],
   ["Do you keep going when everyone else is too tired?", { endurance: 0.8, volition: 0.2 }],
   ["Can you do hard physical work all day, and again the next day?", { endurance: 0.7, "physical-instrument": 0.3 }],
@@ -184,14 +187,14 @@ export const FOLLOW_UPS: Statement[] = statements("follow-up", [
   ["Can you hit the bin with a paper ball from across the room?", { "hand-eye-coordination": 0.8 }],
   ["Do your hands stay steady when you thread a needle?", { "hand-eye-coordination": 0.7, composure: 0.2 }],
   ["Do you notice when one thing in a room has been moved?", { perception: 0.8, "visual-calculus": 0.2 }],
-  ["Does a dripping tap two rooms away keep you awake?", { perception: 0.7, endurance: -0.2 }],
+  ["Does a dripping tap two rooms away keep you awake?", { perception: 0.7 }],
   ["Do you usually think of a good reply right away, and not hours later?", { "reaction-speed": 0.8, rhetoric: 0.2 }],
   ["Do you often catch things as they fall?", { "reaction-speed": 0.7, "hand-eye-coordination": 0.4 }],
   ["Do you care about looking good even when you do something boring?", { "savoir-faire": 0.7 }],
   ["Can you walk across a creaking floor at night without waking anyone?", { "savoir-faire": 0.7, "hand-eye-coordination": 0.2 }],
   ["Do you take things apart just to see how they work?", { interfacing: 0.8 }],
   ["Can you often get a machine to work after others have given up?", { interfacing: 0.7 }],
-  ["Do people tell you that they can't read your face?", { composure: 0.8, empathy: -0.2 }],
+  ["Do people tell you that they can't read your face?", { composure: 0.8 }],
   ["Could you win at poker with bad cards, just by bluffing?", { composure: 0.7, drama: 0.5 }],
 ]);
 

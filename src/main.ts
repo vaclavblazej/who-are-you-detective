@@ -1,5 +1,5 @@
 import { ATTRIBUTES, SKILLS, attributeById, fullImageUrl, imageUrl, skillById, type Skill } from "./skills.js";
-import { FOLLOW_UPS, QUESTIONS, STATEMENTS, type Question, type Statement } from "./questions.js";
+import { FOLLOW_UPS, QUESTIONS, STATEMENTS, STRONG_LINK, type Question, type Statement } from "./questions.js";
 import {
   averageRating, certainties, computeResult, followUps, isReady, overallCertainty, reasons, SCALE, SURE,
   type Answers, type Result,
@@ -281,6 +281,14 @@ function grid(result?: Result): HTMLElement {
   return g;
 }
 
+// The effect is the strength of the link times the distance of the rating from the average.
+function describeEffect(effect: number, name: string): string {
+  const size = Math.abs(effect);
+  if (size < 0.1) return "little effect";
+  const speaks = size < 0.5 ? "speaks slightly" : size < 1 ? "speaks" : "speaks strongly";
+  return effect > 0 ? `▲ ${speaks} for ${name}` : `▼ ${speaks} against ${name}`;
+}
+
 function detail(s: Skill, result?: Result): HTMLElement {
   const attr = attributeById.get(s.attribute)!;
   const text = h("div", { class: "panel-text" }, h("h3", {}, s.name), h("p", {}, s.blurb));
@@ -298,7 +306,7 @@ function detail(s: Skill, result?: Result): HTMLElement {
     );
     const list = h("ul", { class: "reasons" });
     for (const { statement, rating, effect } of reasons(answers, s.id, insight ? Infinity : undefined)) {
-      const effectText = Math.abs(effect) < 0.1 ? "little effect" : effect > 0 ? `▲ speaks for ${s.name}` : `▼ speaks against ${s.name}`;
+      const effectText = describeEffect(effect, s.name);
       list.append(
         h("li", {}, h("b", {}, String(rating + 1)), h("div", {}, statement.text, h("small", { class: "push" }, effectText))),
       );
@@ -507,7 +515,7 @@ function updateQuiz(): void {
 
 function insightIntro(): HTMLElement {
   return h("div", { class: "insight" },
-    h("p", {}, "Every answer is a hint about several skills. ▲ means that agreeing speaks for the skill, ▼ that it speaks against it. Ratings below your own average turn this around."),
+    h("p", {}, "Every answer is a hint about several skills. ▲ means that agreeing speaks for the skill, ▼ that it speaks against it. Two marks mean a strong effect, one a small effect. Ratings below your own average turn this around."),
     h("p", { id: "average" }, averageText()),
   );
 }
@@ -524,7 +532,7 @@ function updateInsight(): void {
 function skillTags(s: Statement): HTMLElement {
   const tags = Object.entries(s.links).map(([id, link]) => {
     const skill = skillById.get(id)!;
-    const tag = h("b", { title: skill.blurb }, `${link > 0 ? "▲" : "▼"} ${skill.name}`);
+    const tag = h("b", { title: skill.blurb }, `${(link > 0 ? "▲" : "▼").repeat(Math.abs(link) >= STRONG_LINK ? 2 : 1)} ${skill.name}`);
     tag.style.setProperty("--attr", attributeById.get(skill.attribute)!.color);
     return tag;
   });
