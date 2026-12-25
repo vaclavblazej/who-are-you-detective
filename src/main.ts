@@ -20,7 +20,7 @@ const phone = matchMedia("(max-width: 650px)");
 let view: View = "home";
 let answers: Answers = load(); // may hold partly filled questions
 let current = QUESTIONS[0];
-let visited: Question[] = [];
+let hasPrevious = false; // the browser history entry before this one is the previous question
 let selected: string | null = null;
 let notice = "";
 // Opening the page with ?insight unlocks insight early.
@@ -67,15 +67,55 @@ function looseEnds(): Question {
 
 const isLooseEnds = (q: Question): boolean => q.id === "loose-ends";
 
-function go(v: View, message = ""): void {
+// What a browser history entry holds, so that Back and Forward work.
+interface Place {
+  view: View;
+  question: string;
+  options: string[]; // the loose ends change with the answers, so each entry keeps its own
+  hasPrevious: boolean;
+}
+
+// Shows the new page. The title gets the focus, so that keyboard and screen reader users start at the top.
+function arrive(replace = false): void {
+  selected = null;
+  render();
+  const place: Place = { view, question: current.id, options: current.options.map((o) => o.id), hasPrevious };
+  if (replace) history.replaceState(place, "");
+  else history.pushState(place, "");
+  scrollTo(0, 0);
+  focusTitle();
+}
+
+function focusTitle(): void {
+  const title = app.querySelector<HTMLElement>("h1")!;
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+}
+
+// Returns false when the entry is not from this version of the page.
+function restore(place: Place | null): boolean {
+  if (!place?.view) return false;
+  const options = STATEMENTS.filter((s) => place.options.includes(s.id));
+  const isOld = place.question === "loose-ends" && (!isReady(answers) || !options.length);
+  const question = place.question === "loose-ends" ? { ...looseEnds(), options } : QUESTIONS.find((q) => q.id === place.question);
+  view = "home"; // suggestion() looks at all situations when no question is open
+  current = (isOld ? suggestion() : question) ?? QUESTIONS[0];
+  view = place.view;
+  hasPrevious = place.hasPrevious;
+  notice = "";
+  selected = null;
+  render();
+  return true;
+}
+
+function go(v: View, message = "", replace = v === view && v !== "quiz"): void {
   notice = message;
   if (v === "quiz") {
     current = suggestion() ?? QUESTIONS[0];
-    visited = [];
+    hasPrevious = false;
   }
   view = v;
-  selected = null;
-  render();
+  arrive(replace);
 }
 
 interface Take {
@@ -115,10 +155,9 @@ function restart(): void {
   go("quiz");
 }
 
-function openTake(next: Answers, message = ""): void {
+function openTake(next: Answers, message = "", replace = false): void {
   switchTo(next);
-  go(isReady(next) ? "skills" : "quiz", message);
-  scrollTo(0, 0);
+  go(isReady(next) ? "skills" : "quiz", message, replace);
 }
 
 // Opens the take in the address, if there is one.
@@ -127,11 +166,11 @@ function openLink(): boolean {
   const next = decodeLink(location.hash);
   history.replaceState(null, "", location.pathname + location.search);
   if (!next) {
-    go("home", "This link is damaged or made for another version of the questionnaire. Your own answers have not changed.");
+    go("home", "This link is damaged or made for another version of the questionnaire. Your own answers have not changed.", true);
     return true;
   }
   const replaces = Object.keys(answers).length > 0 && encode(answers) !== encode(next);
-  openTake(next, "Opened from a link." + (replaces ? " Your previous answers are under Saved takes on the home page." : ""));
+  openTake(next, "Opened from a link." + (replaces ? " Your previous answers are under Saved takes on the home page." : ""), true);
   return true;
 }
 
@@ -379,7 +418,7 @@ function renderSkills(): Node[] {
   const start = h("button", { class: "primary" }, Object.keys(answers).length ? "Continue" : "Start the questionnaire");
   start.onclick = () => go("quiz");
   return [
-    h("h2", { class: "plate" }, "Skills"),
+    h("h1", { class: "plate" }, "Skills"),
     h("div", { class: "row intro" }, h("p", {}, "These are the 24 skills. Rate all the situations to see how strong each one is in you."), start),
     sheet(),
   ];
@@ -408,26 +447,22 @@ function suggestion(): Question | undefined {
 const nextQuestion = (): Question | undefined =>
   suggestion() ?? (isLooseEnds(current) ? undefined : QUESTIONS[QUESTIONS.indexOf(current) + 1]);
 
-function show(q: Question): void {
+function visit(q: Question, canReturn = view === "quiz"): void {
+  if (view === "quiz" && q === current) return;
+  hasPrevious = canReturn;
   current = q;
   notice = "";
   view = "quiz";
-  render();
-  scrollTo(0, 0);
-}
-
-function visit(q: Question): void {
-  if (view === "quiz" && q.id !== current.id) visited.push(current);
-  show(q);
+  arrive();
 }
 
 function renderQuiz(): Node[] {
   const q = current;
-  const previous = visited.at(-1) ?? QUESTIONS[QUESTIONS.indexOf(q) - 1];
-  const back = h("button", { disabled: !previous }, "Back");
+  const previous = QUESTIONS[QUESTIONS.indexOf(q) - 1];
+  const back = h("button", { disabled: !hasPrevious && !previous }, "Back");
   back.onclick = () => {
-    visited.pop();
-    show(previous);
+    if (hasPrevious) history.back();
+    else visit(previous, false);
   };
   const next = h("button", { id: "next" });
   next.onclick = () => visit(nextQuestion()!);
@@ -435,7 +470,7 @@ function renderQuiz(): Node[] {
   finish.onclick = () => go("skills");
 
   return [h("section", { class: "quiz" },
-    h("h2", { class: "plate" }, q.title),
+    h("h1", { class: "plate" }, q.title),
     h("p", { id: "position" }),
     h("p", { class: "question" }, q.text),
     ...(insight ? [insightIntro()] : []),
@@ -530,10 +565,7 @@ function stepButtons(): HTMLElement {
     const label = `${q.title}, ${FILL_LABELS[fill]}`;
     const step = h("button", { class: fill, title: label, ariaLabel: `${i + 1}: ${label}` }, String(i + 1));
     if (view === "quiz" && q === current) step.setAttribute("aria-current", "step");
-    step.onclick = () => {
-      visit(q);
-      document.querySelector<HTMLElement>(".steps [aria-current]")?.focus({ preventScroll: true });
-    };
+    step.onclick = () => visit(q);
     steps.append(step);
   });
   const onLooseEnds = view === "quiz" && isLooseEnds(current);
@@ -614,6 +646,9 @@ document.addEventListener("keydown", (e) => {
 addEventListener("pointerdown", () => (usesPointer = true));
 
 addEventListener("hashchange", openLink);
+addEventListener("popstate", (e) => {
+  if (restore(e.state as Place | null)) focusTitle();
+});
 for (const query of [narrow, phone]) {
   query.addEventListener("change", () => {
     if (view === "skills") render();
@@ -621,4 +656,6 @@ for (const query of [narrow, phone]) {
 }
 
 // Continue where the person left off.
-if (!openLink()) go(!Object.keys(answers).length ? "home" : !isReady(answers) ? "quiz" : "skills");
+if (!openLink() && !restore(history.state as Place | null)) {
+  go(!Object.keys(answers).length ? "home" : !isReady(answers) ? "quiz" : "skills", "", true);
+}
